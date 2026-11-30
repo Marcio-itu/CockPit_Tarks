@@ -4734,28 +4734,29 @@
   }
 
   // ── Excel: planilha em tabela (cabeçalho com Abordagens e Aceitaram) ──
-  function degParseTabela(rows, anoBase) {
+  function degParseTabela(rows, anoBase, cor) {
     const nm = v => degNorm(v), num = v => { const m = String(v == null ? '' : v).replace(/\./g, '').replace(',', '.').match(/\d+(?:\.\d+)?/); return m ? +m[0] : null; };
     let h = -1; for (let i = 0; i < Math.min(rows.length, 40); i++) { const c = (rows[i] || []).map(nm); if (c.filter(x => x).length >= 4 && c.some(x => /ABORD|ACEIT|VENDA/.test(x)) && c.some(x => /^DATA/.test(x)) && c.some(x => /LOJA|REDE/.test(x))) { h = i; break; } }
     if (h < 0) return null;
     const cab = rows[h].map(nm), col = (re, ex) => cab.findIndex(x => x && re.test(x) && !(ex && ex.test(x)));
     const ix = { data: col(/^DATA|DIADAACAO|DATADA/), dia: col(/^DIA(DASEMANA)?$|SEMANA/), loja: col(/LOJA|REDE|LOCAL|ESTABELECIMENTO/), prod: col(/PRODUTO|SKU/, /QUANT/), qtd: col(/QUANT|QTD|FARDO|UTILIZ/, /VEND|ABORD|ACEIT/), abord: col(/ABORD/), aceit: col(/ACEIT/), packs: col(/VENDA|PACK|FARDOSVEND/, /AVULS|UNID/), vUn: col(/VENDA.*UNID|UNIDADESVEND/, /SEMANAANTERIOR|SEMDEGUSTACAO/), base: col(/SEMANAANTERIOR|SEMDEGUSTACAO/), embal: col(/EMBALAGEM/), fb: col(/FEEDBACK|OBS|COMENT/), prom: col(/PROMOTOR/), eI: col(/^ESTOQUEINICIAL/), eF: col(/^ESTOQUEFINAL/) };
     const saida = [];
-    rows.slice(h + 1).forEach(l => {
+    rows.slice(h + 1).forEach((l, ri) => {
+      const aus = !!(cor && cor[h + 1 + ri] && ((ix.eI >= 0 && cor[h + 1 + ri][ix.eI]) || (ix.eF >= 0 && cor[h + 1 + ri][ix.eF]))); // célula K ou L pintada = o PDV não informou o estoque
       const g = k => ix[k] >= 0 && l[ix[k]] != null ? String(l[ix[k]]).trim() : '';
       if (/^TOTAL/.test(nm(g('loja'))) || /^TOTAL/.test(nm(g('data')))) return;
       // Estoque (colunas K e L do template): em fardos; vazio ou "-" = sem informação. Guardado em unidades (1 fardo = 12).
       const est = k => { if (ix[k] < 0) return null; const t = g(k); if (t === '' || /^[-–—]+$/.test(t)) return null; const raw = l[ix[k]], v = typeof raw === 'number' ? raw : (/^\d+,\d+$/.test(t) ? +t.replace(',', '.') : num(t)); return v == null || isNaN(v) ? null : v * 12; };
       const eI = est('eI'), eF = est('eF');
       if (!g('abord') && !g('aceit') && !g('packs') && !g('vUn')) {
-        if (g('loja') && (ix.eI >= 0 || ix.eF >= 0) && !/^(LOJA|NOMEDALOJA)$/.test(nm(g('loja')))) { const dd0 = g('data') ? degResolverData((g('data') + ' ' + g('dia')).trim(), anoBase) : { data: '' }; saida.push({ semDeg: true, lojaRel: g('loja'), data: dd0.data || '', estIni: eI, estFim: eF }); }
+        if (g('loja') && (ix.eI >= 0 || ix.eF >= 0) && !/^(LOJA|NOMEDALOJA)$/.test(nm(g('loja')))) { const dd0 = g('data') ? degResolverData((g('data') + ' ' + g('dia')).trim(), anoBase) : { data: '' }; saida.push({ semDeg: true, estAus: aus, lojaRel: g('loja'), data: dd0.data || '', estIni: eI, estFim: eF }); }
         return;
       }
       const dt = (g('data') + ' ' + g('dia')).trim(), dd = degResolverData(dt, anoBase);
       const q = g('qtd'), qFardo = ix.qtd >= 0 && /FARDO/.test(cab[ix.qtd]);
       saida.push({ produtoRel: g('prod'), data: dd.data, diaRel: ((dt.match(/(domingo|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado)/i) || [''])[0]).toLowerCase(), duvidaData: dd.duvida, dataOk: !dd.duvida,
         lojaRel: g('loja'), produto: g('prod'), promotora: g('prom'), qtd: /^\d+(?:[.,]\d+)?$/.test(q) ? q + (qFardo ? ' fardos' : ' unidades') : q,
-        embal: g('embal'), vendasBaseUn: ix.base >= 0 && g('base') !== '' ? num(g('base')) : null, abord: num(g('abord')), aceit: num(g('aceit')), packs: ix.vUn >= 0 ? num(g('vUn')) : num(g('packs')), avul: null, aprox: { abord: false, aceit: false }, feedback: g('fb'), estIni: eI, estFim: eF,
+        embal: g('embal'), vendasBaseUn: ix.base >= 0 && g('base') !== '' ? num(g('base')) : null, abord: num(g('abord')), aceit: num(g('aceit')), packs: ix.vUn >= 0 ? num(g('vUn')) : num(g('packs')), avul: null, aprox: { abord: false, aceit: false }, feedback: g('fb'), estIni: eI, estFim: eF, estAus: aus,
         ...(ix.vUn < 0 && ix.packs >= 0 ? { jaFardos: true } : {}) });
     });
     return saida;
@@ -4809,11 +4810,15 @@
     let pronto = null;
     if (/\.(xlsx|xls|xlsm|csv)$/i.test(file.name)) {
       if (typeof XLSX === 'undefined') throw new Error('Leitor de Excel não carregou.');
-      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true, cellStyles: true });
       pronto = []; let flat = '';
       wb.SheetNames.filter(n => !/^(instru|listas?$|leia)/i.test(n.normalize('NFD').replace(/[̀-ͯ]/g, ''))).forEach(n => {
         const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, cellDates: true, defval: '' }).map(l => l.map(v => v instanceof Date ? String(v.getDate()).padStart(2, '0') + '/' + String(v.getMonth() + 1).padStart(2, '0') + '/' + v.getFullYear() : v));
-        const t = degParseTabela(rows, ano); if (t) pronto = pronto.concat(t); else flat += ' ' + rows.map(r => r.join(' ')).join(' ');
+        // Células pintadas (K/L com cor de fundo diferente do padrão claro): guardadas por linha/coluna, na mesma grade de 'rows'.
+        const ws = wb.Sheets[n], rg = XLSX.utils.decode_range(ws['!ref'] || 'A1:A1'), cor = [];
+        const pintada = c => { const f = c && c.s, rgb = f && f.patternType === 'solid' && f.fgColor && f.fgColor.rgb; if (!rgb || !/^[0-9A-F]{6,8}$/i.test(rgb)) return false; const h6 = rgb.slice(-6), v = [0, 2, 4].map(i => parseInt(h6.substr(i, 2), 16)); return Math.max(...v) - Math.min(...v) >= 40; };
+        for (let R = rg.s.r; R <= rg.e.r; R++) { const ln = []; for (let C = rg.s.c; C <= rg.e.c; C++) ln.push(pintada(ws[XLSX.utils.encode_cell({ r: R, c: C })])); cor.push(ln); }
+        const t = degParseTabela(rows, ano, cor); if (t) pronto = pronto.concat(t); else flat += ' ' + rows.map(r => r.join(' ')).join(' ');
       });
       if (flat) pronto = pronto.concat(degParseTexto(flat, ano));
     } else if (/\.docx$/i.test(file.name)) {
@@ -4827,7 +4832,7 @@
     const lidos = (pronto || degParseTexto(txt, ano)), pend = lidos.filter(r => r.pendente);
     pend.forEach(r => degAvisos.push(file.name + ': ' + (r.lojaRel || 'ação') + (r.data ? ' (' + degDataBR(r.data).slice(0, 5) + ')' : '') + ' está com dados pendentes de envio e não foi incluída'));
     const sems = lidos.filter(r => r.semDeg), maxData = lidos.filter(r => !r.semDeg && r.data).map(r => r.data).sort().pop() || '';
-    if (sems.length && typeof promoGuardaSem === 'function') promoGuardaSem(sems.map(r => { const p = degAcharRede(r.lojaRel, pool); return { lojaRel: r.lojaRel, data: maxData || r.data, rede: p ? p.k : '', estIni: r.estIni, estFim: r.estFim, arquivo: file.name }; }));
+    if (sems.length && typeof promoGuardaSem === 'function') promoGuardaSem(sems.map(r => { const p = degAcharRede(r.lojaRel, pool); return { lojaRel: r.lojaRel, data: maxData || r.data, rede: p ? p.k : '', estIni: r.estIni, estFim: r.estFim, estAus: r.estAus, arquivo: file.name }; }));
     return lidos.filter(r => !r.pendente && !r.semDeg).map((r, i) => {
       r.id = 'dg' + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 5); r.arquivo = file.name;
       degAplicaProduto(r, degAcharProduto(r.produtoRel)); const f = degFardosDe(r.qtd); r.fardos = f.v; r.fardosConv = f.conv;
@@ -5524,7 +5529,7 @@
   function promoTot(linhas) {
     const ok = linhas.filter(l => l.st === 'ok'), soma = (arr, f) => arr.reduce((n, l) => n + f(l), 0);
     const com = ok.filter(l => l.degs.length), sem = ok.filter(l => !l.degs.length);
-    return { n: ok.length, ini: soma(ok, l => l.ini), fim: soma(ok, l => l.fim), v: soma(ok, l => l.v), ver: linhas.filter(l => l.st === 'ver').length, conf: linhas.filter(l => l.st === 'conf').length,
+    return { n: ok.length, ini: soma(ok, l => l.aus ? 0 : l.ini), fim: soma(ok, l => l.aus ? 0 : l.fim), nAus: ok.filter(l => l.aus).length, v: soma(ok, l => l.v), ver: linhas.filter(l => l.st === 'ver').length, conf: linhas.filter(l => l.st === 'conf').length,
       com: { n: com.length, v: soma(com, l => l.v) }, sem: { n: sem.length, v: soma(sem, l => l.v) } };
   }
 
@@ -5545,10 +5550,10 @@
       let lojaSis = ''; if (p && p.listaLojas) { const n = promoNorm(lojaRel); lojaSis = p.listaLojas.find(l => { const x = promoNorm(l); return x.length >= 4 && (n.includes(x) || x.includes(n)); }) || ''; }
       return { rede: p ? p.k : '', redeNome: p ? p.nome : '', lojaSis };
     };
-    degLista().forEach(r => { if (r.data && (r.estIni != null || r.estFim != null)) out.push(Object.assign({ data: r.data, lojaRel: r.lojaRel, estIni: r.estIni, estFim: r.estFim, deg: r }, liga(r.lojaRel, r.rede))); });
+    degLista().forEach(r => { if (r.data && (r.estIni != null || r.estFim != null)) out.push(Object.assign({ data: r.data, lojaRel: r.lojaRel, estIni: r.estIni, estFim: r.estFim, estAus: r.estAus, deg: r }, liga(r.lojaRel, r.rede))); });
     // Linha sem degustação com data muito distante de qualquer degustação carregada é data digitada errada (ex.: 22/01 no lugar de 22/11): fica de fora.
     const dts = degLista().map(r => r.data).filter(Boolean), perto = iso => !dts.length || dts.some(d => Math.abs(new Date(d + 'T12:00:00') - new Date(iso + 'T12:00:00')) <= 31 * 864e5);
-    (promoBase().semDeg || []).filter(r => r.data && perto(r.data)).forEach(r => { if (r.data) out.push(Object.assign({ data: r.data, lojaRel: r.lojaRel, estIni: r.estIni, estFim: r.estFim, deg: null }, liga(r.lojaRel, r.rede))); });
+    (promoBase().semDeg || []).filter(r => r.data && perto(r.data)).forEach(r => { if (r.data) out.push(Object.assign({ data: r.data, lojaRel: r.lojaRel, estIni: r.estIni, estFim: r.estFim, estAus: r.estAus, deg: null }, liga(r.lojaRel, r.rede))); });
     return out;
   }
   function promoSemanas(itens) { return [...new Set(itens.map(x => promoSegundaDe(x.data)))].sort().reverse(); }
@@ -5570,7 +5575,8 @@
     else { itens = todos; rot = 'Acumulado'; per = 'acumulado de todas as semanas carregadas'; }
     const sem = {}; // semana + loja
     itens.forEach(x => {
-      const wk = promoSegundaDe(x.data), k = wk + '|' + promoChaveLoja(x.lojaRel), l = sem[k] = sem[k] || { wk, nome: x.lojaRel, rede: x.rede, redeNome: x.redeNome, lojaSis: x.lojaSis, ini: null, fim: null, soma: null, degs: [] };
+      const wk = promoSegundaDe(x.data), k = wk + '|' + promoChaveLoja(x.lojaRel), l = sem[k] = sem[k] || { wk, nome: x.lojaRel, rede: x.rede, redeNome: x.redeNome, lojaSis: x.lojaSis, ini: null, fim: null, soma: null, aus: false, degs: [] };
+      if (x.estAus) l.aus = true;
       if (l.ini == null && x.estIni != null) l.ini = x.estIni; if (l.fim == null && x.estFim != null) l.fim = x.estFim;
       if (x.estFim != null) l.soma = (l.soma || 0) + x.estFim; // loja com degustação em 2 dias: os dias somam
       if (x.deg && degVendas(x.deg) != null) l.somaDeg = (l.somaDeg || 0) + degVendas(x.deg) / promoUnF(x.deg) * PROMO_FARDO; // vendas do dia da ação (unidades) em fardos
@@ -5578,8 +5584,8 @@
     });
     const porLoja = {};
     Object.values(sem).forEach(w => {
-      const k = promoChaveLoja(w.nome), l = porLoja[k] = porLoja[k] || { cod: 'L:' + k, nome: w.nome, rede: w.rede, redeNome: w.redeNome, lojaSis: w.lojaSis, ini: 0, fim: 0, v: 0, nok: 0, nest: 0, ndir: 0, nver: 0, nconf: 0, degs: [] };
-      l.degs = l.degs.concat(w.degs);
+      const k = promoChaveLoja(w.nome), l = porLoja[k] = porLoja[k] || { cod: 'L:' + k, nome: w.nome, rede: w.rede, redeNome: w.redeNome, lojaSis: w.lojaSis, ini: 0, fim: 0, v: 0, aus: false, nok: 0, nest: 0, ndir: 0, nver: 0, nconf: 0, degs: [] };
+      l.degs = l.degs.concat(w.degs); if (w.aus) l.aus = true;
       // Sem estoque inicial na semana (coluna K vazia) mas com quantidade na L: a L é a quantidade vendida em fardos e os dias da mesma loja são somados.
       if (w.ini == null && (w.somaDeg != null || w.soma != null)) { l.nok++; l.ndir++; l.v += w.somaDeg != null ? w.somaDeg : w.soma; } else if (w.ini == null || w.fim == null) l.nver++; else if (w.ini - w.fim < 0) l.nconf++; else { l.nok++; l.nest++; l.ini += w.ini; l.fim += w.fim; l.v += w.ini - w.fim; }
     });
@@ -5642,10 +5648,11 @@
     const nomeTd = l => `<td style="${td}text-align:left;font-weight:bold;">${esc(l.nome)}<div style="font-weight:normal;font-size:11px;${l.rede ? 'color:#8A9AA5;' : 'color:#B9770E;'}">${l.rede ? esc(l.redeNome) + (l.lojaSis ? ' · ' + esc(l.lojaSis) : '') : 'sem rede no sistema'}</div></td>`;
     const dTd = l => `<td style="${td}text-align:center;">${l.degs.length ? `<button type="button" data-promo-d="${esc(l.cod)}" title="Ver a degustação desta loja" style="border:none;background:none;cursor:pointer;padding:0;">${D()}</button>` : ''}</td>`;
     const drillTr = (l, n) => promoAbre.has(l.cod) && l.degs.length ? `<tr><td colspan="${n}" style="padding:8px 14px;background:#F1FAF4;font-size:12px;text-transform:none;border-bottom:1px solid #D5EBDD;"><div style="font-weight:bold;color:#1E7B4A;margin-bottom:2px;">Degustação nesta loja</div>${l.degs.map(linhaDeg).join('')}${l.degs.length > 1 ? totalDeg(l.degs) : ''}</td></tr>` : '';
+    const AUS = '<span style="font-style:italic;font-size:11px;color:#888;text-transform:none;">info ausente</span>';
     const lin = L1.map(l => {
       const bad = l.st === 'ver' ? 'color:#888;font-style:italic;' : l.st === 'conf' ? 'color:#B9770E;' : '';
       const fimTxt = l.st === 'ver' ? 'verificando' : (promoPF(l.fim) || '-'), vTxt = l.st === 'ver' ? 'verificando' : l.st === 'conf' ? '⚠ conferir' : promoPF(l.v);
-      return `<tr style="${l.st === 'ver' ? 'background:#F6F6F6;' : ''}">${nomeTd(l)}${dTd(l)}<td style="${td}">${promoPF(l.ini) || '-'}</td><td style="${td}${bad}">${fimTxt}</td><td style="${td}font-weight:bold;${bad}">${vTxt}</td></tr>${drillTr(l, 5)}`;
+      return `<tr style="${l.st === 'ver' ? 'background:#F6F6F6;' : ''}">${nomeTd(l)}${dTd(l)}<td style="${td}">${l.aus ? AUS : (promoPF(l.ini) || '-')}</td><td style="${td}${bad}">${l.aus ? AUS : fimTxt}</td><td style="${td}font-weight:bold;${bad}">${vTxt}</td></tr>${drillTr(l, 5)}`;
     }).join('');
     const T2 = L2.reduce((n, l) => n + (l.v || 0), 0);
     const lin2 = L2.map(l => `<tr>${nomeTd(l)}${dTd(l)}<td style="${td}font-weight:bold;">${promoPF(l.v)}</td></tr>${drillTr(l, 3)}`).join('');
@@ -5661,7 +5668,7 @@
     return `<div class="card"><h2>Ações promocionais</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">${seletor}<button type="button" id="promo-xlsx" style="padding:9px 14px;border-radius:6px;border:none;background:#1E7B4A;color:#fff;font-weight:bold;cursor:pointer;">⬇ Baixar Excel</button></div>
       <p style="font-size:12px;color:var(--cor-texto-secundario);margin-top:8px;text-transform:none;">Período: <strong>${esc(V.per)}</strong>${promoBusca ? ' · filtro: <strong>' + esc(promoBusca) + '</strong>' : ''}. Vendido = estoque inicial − final, fechado por semana. Fardo = 12 unidades.</p>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">${cx('Estoque inicial', promoPF(T.ini) || '0', 'fardos · ' + T.n + ' loja(s)', '#2980B9')}${cx('Estoque final', promoPF(T.fim) || '0', 'fardos', '#8E44AD')}${cx('Vendido', promoPF(T.v) || '0', 'fardos no período', '#1E7B4A')}</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">${cx('Estoque inicial', promoPF(T.ini) || '0', 'fardos · ' + (T.n - T.nAus) + ' loja(s)', '#2980B9')}${cx('Estoque final', promoPF(T.fim) || '0', 'fardos', '#8E44AD')}${cx('Vendido', promoPF(T.v) || '0', 'fardos no período', '#1E7B4A')}</div>
       ${avisos ? `<p style="font-size:12px;color:#B9770E;margin-top:8px;text-transform:none;">${esc(avisos)}.</p>` : ''}${cmp}</div>
       <div class="card"><h2>Com estoque inicial e final</h2>${L1.length ? '' : '<p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;">Nenhuma loja com estoque inicial e final neste período.</p>'}<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#F8F9FA;font-size:11px;text-transform:uppercase;"><th style="${th}text-align:left;">Loja</th><th style="${th}text-align:center;" title="Verde = houve degustação nesta loja. Clique para ver.">Lojas com degustação</th><th style="${th}">Estoque inicial (fardos)</th><th style="${th}">Estoque final (fardos)</th><th style="${th}">Vendido (fardos)</th></tr></thead><tbody>${lin}<tr style="background:#F8F9FA;font-weight:bold;"><td style="${td}text-align:left;">Total (lojas confirmadas)</td><td style="${td}"></td><td style="${td}">${promoPF(T.ini)}</td><td style="${td}">${promoPF(T.fim)}</td><td style="${td}">${promoPF(T.v)}</td></tr></tbody></table></div></div>${bloco2}`;
   }
@@ -5691,7 +5698,7 @@
     const resumo = [['Ações promocionais: ' + (a.nome || '')], ['Período', V.per], ['Fardo = 12 unidades. Vendido = estoque inicial − final. Lojas em verificação ficam fora dos totais.'], [],
       ['Indicador', 'Fardos'], ['Estoque inicial (lojas confirmadas)', f(T.ini)], ['Estoque final', f(T.fim)], ['Vendido', f(T.v)], ['Lojas com degustação: vendido', f(T.com.v)], ['Lojas com degustação: por loja', T.com.n ? f(T.com.v / T.com.n) : null], ['Lojas sem degustação: vendido', f(T.sem.v)], ['Lojas sem degustação: por loja', T.sem.n ? f(T.sem.v / T.sem.n) : null], ['Lojas em verificação', T.ver]];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(resumo), 'Resumo');
-    const det = [['Loja', 'Código', 'Degustação', 'Estoque inicial (fardos)', 'Estoque final (fardos)', 'Vendido (fardos)', 'Situação']].concat(L.map(l => [l.nome, l.cod, l.degs.length ? 'D' : '', f(l.ini), l.st === 'ver' ? 'verificando' : f(l.fim), l.st === 'ver' ? 'verificando' : l.st === 'conf' ? 'conferir' : f(l.v), l.st === 'ok' ? 'ok' : l.st === 'ver' ? 'verificando' : 'estoque final maior que o inicial']));
+    const det = [['Loja', 'Código', 'Degustação', 'Estoque inicial (fardos)', 'Estoque final (fardos)', 'Vendido (fardos)', 'Situação']].concat(L.map(l => [l.nome, l.cod, l.degs.length ? 'D' : '', l.aus ? 'info ausente' : f(l.ini), l.aus ? 'info ausente' : l.st === 'ver' ? 'verificando' : f(l.fim), l.st === 'ver' ? 'verificando' : l.st === 'conf' ? 'conferir' : f(l.v), l.st === 'ok' ? 'ok' : l.st === 'ver' ? 'verificando' : 'estoque final maior que o inicial']));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(det), 'Loja a loja');
     XLSX.writeFile(wb, 'Acoes_Promocionais_' + V.rot.replace(/[^A-Za-z0-9]+/g, '_') + '.xlsx');
   }
