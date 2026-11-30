@@ -5423,7 +5423,10 @@
   const PROMO_FARDO = 12;
   let promoSel = '', promoAbre = new Set(), promoMsg = '';
   function promoBase() { if (!Estado.promo || !Array.isArray(Estado.promo.acoes)) Estado.promo = { acoes: [], mapa: {} }; if (!Estado.promo.mapa) Estado.promo.mapa = {}; return Estado.promo; }
-  const promoPF = n => n == null || !isFinite(n) ? '' : (n / PROMO_FARDO).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  // Unidades por fardo (tabela de SKUs da JR Tarchiani): 2 L, 1,5 L e lata = 6; demais embalagens = 12. Sem tamanho no nome do produto, vale 12.
+  function promoUnF(r) { const t = String((r && (r.produto || r.produtoRel)) || '').toLowerCase(); return /\b2\s*(?:l|lt|litros?)\b|\b1[.,]5\s*(?:l|lt|litros?)\b|\blatas?\b|fardo\s*de\s*6\b/.test(t) ? 6 : 12; }
+  const promoFmt = n => n == null || !isFinite(n) ? '' : n.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
+  const promoPF = n => n == null || !isFinite(n) ? '' : (n / PROMO_FARDO).toLocaleString('pt-BR', { maximumFractionDigits: 0 });
   const promoUN = n => n == null || !isFinite(n) ? '' : Math.round(n).toLocaleString('pt-BR');
   const promoNorm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   function promoDataBR(iso) { return /^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : ''; }
@@ -5566,6 +5569,7 @@
       const wk = promoSegundaDe(x.data), k = wk + '|' + promoChaveLoja(x.lojaRel), l = sem[k] = sem[k] || { wk, nome: x.lojaRel, rede: x.rede, redeNome: x.redeNome, lojaSis: x.lojaSis, ini: null, fim: null, soma: null, degs: [] };
       if (l.ini == null && x.estIni != null) l.ini = x.estIni; if (l.fim == null && x.estFim != null) l.fim = x.estFim;
       if (x.estFim != null) l.soma = (l.soma || 0) + x.estFim; // loja com degustação em 2 dias: os dias somam
+      if (x.deg && degVendas(x.deg) != null) l.somaDeg = (l.somaDeg || 0) + degVendas(x.deg) / promoUnF(x.deg) * PROMO_FARDO; // vendas do dia da ação (unidades) em fardos
       if (x.deg) l.degs.push(x.deg);
     });
     const porLoja = {};
@@ -5573,9 +5577,11 @@
       const k = promoChaveLoja(w.nome), l = porLoja[k] = porLoja[k] || { cod: 'L:' + k, nome: w.nome, rede: w.rede, redeNome: w.redeNome, lojaSis: w.lojaSis, ini: 0, fim: 0, v: 0, nok: 0, nest: 0, ndir: 0, nver: 0, nconf: 0, degs: [] };
       l.degs = l.degs.concat(w.degs);
       // Sem estoque inicial na semana (coluna K vazia) mas com quantidade na L: a L é a quantidade vendida em fardos e os dias da mesma loja são somados.
-      if (w.ini == null && w.soma != null) { l.nok++; l.ndir++; l.v += w.soma; } else if (w.ini == null || w.fim == null) l.nver++; else if (w.ini - w.fim < 0) l.nconf++; else { l.nok++; l.nest++; l.ini += w.ini; l.fim += w.fim; l.v += w.ini - w.fim; }
+      if (w.ini == null && (w.somaDeg != null || w.soma != null)) { l.nok++; l.ndir++; l.v += w.somaDeg != null ? w.somaDeg : w.soma; } else if (w.ini == null || w.fim == null) l.nver++; else if (w.ini - w.fim < 0) l.nconf++; else { l.nok++; l.nest++; l.ini += w.ini; l.fim += w.fim; l.v += w.ini - w.fim; }
     });
     let L = Object.values(porLoja).map(l => Object.assign(l, { st: l.nok ? 'ok' : (l.nconf ? 'conf' : 'ver'), ini: l.nest ? l.ini : null, fim: l.nest ? l.fim : null, v: l.nok ? l.v : null, direto: l.ndir > 0 && !l.nest }));
+    const rnd = n => n == null ? null : Math.round(n / PROMO_FARDO) * PROMO_FARDO; // fardo sempre inteiro (arredonda por loja; os totais somam o que aparece)
+    L.forEach(l => { l.ini = rnd(l.ini); l.fim = rnd(l.fim); l.v = rnd(l.v); });
     if (promoModo === 'semana') { const man = promoBase().acoes.find(a => a.id === promoSemSel); if (man) L = L.concat(promoLinhasCod(man)); }
     const b = promoNorm(promoBusca); if (b) L = L.filter(l => promoNorm(l.nome + ' ' + (l.redeNome || '') + ' ' + (l.lojaSis || '')).includes(b));
     L.sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR', { numeric: true }));
@@ -5622,29 +5628,38 @@
   function promoHTML() {
     const V = promoVisao();
     if (V.vazio) return `<div class="card"><h2>Ações promocionais</h2><p style="font-size:13px;text-transform:none;">Nenhuma ação promocional ainda. Carregue o template das degustações com <strong>Estoque inicial (coluna K)</strong> e <strong>Estoque final (coluna L)</strong> preenchidos em fardos; lojas sem degustação entram como linhas só com loja e estoque. O resultado aparece aqui em fardos, loja a loja.</p></div>`;
-    const L = V.L, T = promoTot(L);
+    const L1 = V.L.filter(l => !l.direto), L2 = V.L.filter(l => l.direto), T = promoTot(L1);
     const cx = (rot, val, sub, cor) => `<div style="flex:1;min-width:150px;padding:14px 8px;background:#F8F9FA;border-radius:6px;text-align:center;border-top:4px solid ${cor};"><div style="font-size:11px;color:var(--cor-texto-secundario);text-transform:uppercase;">${rot}</div><div style="font-family:var(--fonte-titulo);font-size:clamp(22px,2.6vw,34px);font-weight:900;color:${cor};white-space:nowrap;">${val}</div><div style="font-size:11px;color:var(--cor-texto-secundario);text-transform:none;">${sub || '&nbsp;'}</div></div>`;
     const D = n => `<span style="display:inline-block;min-width:22px;padding:2px 6px;border-radius:4px;background:#27AE60;color:#fff;font-weight:bold;font-size:11px;">D</span>`;
     const th = 'padding:7px 8px;text-align:right;white-space:nowrap;', td = 'padding:7px 8px;text-align:right;border-bottom:1px solid #EEF0EF;';
-    const linhaDeg = r => `<div style="padding:6px 0;border-bottom:1px dashed #E4E6E5;"><div><strong>${esc(degDataBR(r.data))} ${esc(degDiaSemana(r.data))}</strong> · ${esc(r.produto || r.produtoRel || '')} · promotora ${esc(r.promotora || '-')}</div><div style="color:#555;">Abordagens ${degN(r.abord) || '-'} · Aceitaram ${degN(r.aceit) || '-'} · Utilizada Demonstração ${degF(r.fardos) || '-'} · Vendas ${degF(degVendas(r)) || '-'} · Demo vs Vendas ${degRat(degVendas(r), r.fardos) || '-'} · Sem ação (mesmo PDV) ${r.vendasBaseUn != null ? degF(r.vendasBaseUn) : 's/info'}</div>${r.feedback ? `<div style="color:#555;font-style:italic;">${esc(r.feedback)}</div>` : ''}</div>`;
-    const totalDeg = ds => { const s = f => ds.reduce((n, r) => n + (+f(r) || 0), 0); return `<div style="padding:6px 0;font-weight:bold;color:#1E7B4A;">Total dos ${ds.length} dias · Abordagens ${degN(s(r => r.abord)) || '-'} · Aceitaram ${degN(s(r => r.aceit)) || '-'} · Utilizada Demonstração ${degF(s(r => r.fardos)) || '-'} · Vendas ${degF(s(degVendas)) || '-'} · Demo vs Vendas ${degRat(s(degVendas), s(r => r.fardos)) || '-'}</div>`; };
-    const lin = L.map(l => {
-      const ab = promoAbre.has(l.cod);
+    const fd = (r, v) => v == null || v === '' || !isFinite(v) ? null : v / promoUnF(r);
+    const linhaDeg = r => `<div style="padding:6px 0;border-bottom:1px dashed #E4E6E5;"><div><strong>${esc(degDataBR(r.data))} ${esc(degDiaSemana(r.data))}</strong> · ${esc(r.produto || r.produtoRel || '')} · promotora ${esc(r.promotora || '-')}</div><div style="color:#555;">Abordagens ${degN(r.abord) || '-'} · Aceitaram ${degN(r.aceit) || '-'} · Utilizada Demonstração ${promoFmt(fd(r, r.fardos)) || '-'} fardos · Vendas ${promoFmt(fd(r, degVendas(r))) || '-'} fardos · Demo vs Vendas ${degRat(degVendas(r), r.fardos) || '-'} · Sem ação (mesmo PDV) ${r.vendasBaseUn != null ? promoFmt(fd(r, r.vendasBaseUn)) + ' fardos' : 's/info'}</div>${r.feedback ? `<div style="color:#555;font-style:italic;">${esc(r.feedback)}</div>` : ''}</div>`;
+    const totalDeg = ds => { const s = f => ds.reduce((n, r) => n + (+f(r) || 0), 0), sf = f => ds.reduce((n, r) => n + (fd(r, f(r)) || 0), 0); return `<div style="padding:6px 0;font-weight:bold;color:#1E7B4A;">Total dos ${ds.length} dias · Abordagens ${degN(s(r => r.abord)) || '-'} · Aceitaram ${degN(s(r => r.aceit)) || '-'} · Utilizada Demonstração ${promoFmt(sf(r => r.fardos)) || '-'} fardos · Vendas ${promoFmt(sf(degVendas)) || '-'} fardos · Demo vs Vendas ${degRat(s(degVendas), s(r => r.fardos)) || '-'}</div>`; };
+    const nomeTd = l => `<td style="${td}text-align:left;font-weight:bold;">${esc(l.nome)}<div style="font-weight:normal;font-size:11px;${l.rede ? 'color:#8A9AA5;' : 'color:#B9770E;'}">${l.rede ? esc(l.redeNome) + (l.lojaSis ? ' · ' + esc(l.lojaSis) : '') : 'sem rede no sistema'}</div></td>`;
+    const dTd = l => `<td style="${td}text-align:center;">${l.degs.length ? `<button type="button" data-promo-d="${esc(l.cod)}" title="Ver a degustação desta loja" style="border:none;background:none;cursor:pointer;padding:0;">${D()}</button>` : ''}</td>`;
+    const drillTr = (l, n) => promoAbre.has(l.cod) && l.degs.length ? `<tr><td colspan="${n}" style="padding:8px 14px;background:#F1FAF4;font-size:12px;text-transform:none;border-bottom:1px solid #D5EBDD;"><div style="font-weight:bold;color:#1E7B4A;margin-bottom:2px;">Degustação nesta loja</div>${l.degs.map(linhaDeg).join('')}${l.degs.length > 1 ? totalDeg(l.degs) : ''}</td></tr>` : '';
+    const lin = L1.map(l => {
       const bad = l.st === 'ver' ? 'color:#888;font-style:italic;' : l.st === 'conf' ? 'color:#B9770E;' : '';
       const fimTxt = l.st === 'ver' ? 'verificando' : (promoPF(l.fim) || '-'), vTxt = l.st === 'ver' ? 'verificando' : l.st === 'conf' ? '⚠ conferir' : promoPF(l.v);
-      return `<tr style="${l.st === 'ver' ? 'background:#F6F6F6;' : ''}"><td style="${td}text-align:left;font-weight:bold;">${esc(l.nome)} ${/^L:/.test(l.cod) ? '' : `<span style="color:#999;font-weight:normal;font-size:11px;">${esc(l.cod)}</span>`}<div style="font-weight:normal;font-size:11px;${l.rede ? 'color:#8A9AA5;' : 'color:#B9770E;'}">${l.rede ? esc(l.redeNome) + (l.lojaSis ? ' · ' + esc(l.lojaSis) : '') : 'sem rede no sistema'}${l.direto ? ' · venda informada' : ''}</div></td><td style="${td}text-align:center;">${l.degs.length ? `<button type="button" data-promo-d="${esc(l.cod)}" title="Ver a degustação desta loja" style="border:none;background:none;cursor:pointer;padding:0;">${D()}</button>` : ''}</td><td style="${td}">${promoPF(l.ini) || '-'}</td><td style="${td}${bad}">${fimTxt}</td><td style="${td}font-weight:bold;${bad}">${vTxt}</td></tr>${ab && l.degs.length ? `<tr><td colspan="5" style="padding:8px 14px;background:#F1FAF4;font-size:12px;text-transform:none;border-bottom:1px solid #D5EBDD;"><div style="font-weight:bold;color:#1E7B4A;margin-bottom:2px;">Degustação nesta loja</div>${l.degs.map(linhaDeg).join('')}${l.degs.length > 1 ? totalDeg(l.degs) : ''}</td></tr>` : ''}`;
+      return `<tr style="${l.st === 'ver' ? 'background:#F6F6F6;' : ''}">${nomeTd(l)}${dTd(l)}<td style="${td}">${promoPF(l.ini) || '-'}</td><td style="${td}${bad}">${fimTxt}</td><td style="${td}font-weight:bold;${bad}">${vTxt}</td></tr>${drillTr(l, 5)}`;
     }).join('');
+    const T2 = L2.reduce((n, l) => n + (l.v || 0), 0);
+    const lin2 = L2.map(l => `<tr>${nomeTd(l)}${dTd(l)}<td style="${td}font-weight:bold;">${promoPF(l.v)}</td></tr>${drillTr(l, 3)}`).join('');
+    const bloco2 = L2.length ? `<details class="card" id="promo-det-sem" ${promoAbre.has('__sem') ? 'open' : ''}><summary style="cursor:pointer;font-family:var(--fonte-titulo);font-size:16px;font-weight:bold;text-transform:uppercase;">Ações promocionais sem estoque inicial e final · ${L2.length} loja(s) · ${promoPF(T2)} fardos vendidos</summary>
+      <p style="font-size:12px;color:var(--cor-texto-secundario);margin:8px 0;text-transform:none;">Lojas com degustação em que o estoque não foi informado: o vendido é a soma das vendas dos dias da ação (convertidas em fardos), por loja.</p>
+      <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#F8F9FA;font-size:11px;text-transform:uppercase;"><th style="${th}text-align:left;">Loja</th><th style="${th}text-align:center;">Lojas com degustação</th><th style="${th}">Vendido (fardos)</th></tr></thead><tbody>${lin2}<tr style="background:#F8F9FA;font-weight:bold;"><td style="${td}text-align:left;">Total</td><td style="${td}"></td><td style="${td}">${promoPF(T2)}</td></tr></tbody></table></div></details>` : '';
     const seletor = promoControles('promo') + `<input id="promo-busca" type="search" placeholder="Buscar rede ou loja…" value="${esc(promoBusca)}" style="padding:8px 10px;border:1px solid #CCC;border-radius:6px;font-size:13px;text-transform:none;width:190px;">`;
-    const cmp = T.com.n || T.sem.n ? `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 0;">
-      <div style="flex:1;min-width:220px;padding:10px 12px;border-radius:6px;background:#F1FAF4;border-left:5px solid #27AE60;text-transform:none;font-size:13px;"><strong style="color:#1E7B4A;">Lojas com degustação</strong><br>${T.com.n} loja(s) · ${promoPF(T.com.v)} fardos vendidos · <strong>${T.com.n ? promoPF(T.com.v / T.com.n) : '-'} por loja</strong></div>
-      <div style="flex:1;min-width:220px;padding:10px 12px;border-radius:6px;background:#F4F5F6;border-left:5px solid #8A9AA5;text-transform:none;font-size:13px;"><strong style="color:#555;">Lojas sem degustação</strong><br>${T.sem.n} loja(s) · ${promoPF(T.sem.v)} fardos vendidos · <strong>${T.sem.n ? promoPF(T.sem.v / T.sem.n) : '-'} por loja</strong></div></div>` : '';
+    const TA = promoTot(V.L); // comparação com/sem degustação considera todas as lojas, inclusive as sem estoque (venda informada)
+    const cmp = TA.com.n || TA.sem.n ? `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 0;">
+      <div style="flex:1;min-width:220px;padding:10px 12px;border-radius:6px;background:#F1FAF4;border-left:5px solid #27AE60;text-transform:none;font-size:13px;"><strong style="color:#1E7B4A;">Lojas com degustação</strong><br>${TA.com.n} loja(s) · ${promoPF(TA.com.v)} fardos vendidos · <strong>${TA.com.n ? promoPF(TA.com.v / TA.com.n) : '-'} por loja</strong></div>
+      <div style="flex:1;min-width:220px;padding:10px 12px;border-radius:6px;background:#F4F5F6;border-left:5px solid #8A9AA5;text-transform:none;font-size:13px;"><strong style="color:#555;">Lojas sem degustação</strong><br>${TA.sem.n} loja(s) · ${promoPF(TA.sem.v)} fardos vendidos · <strong>${TA.sem.n ? promoPF(TA.sem.v / TA.sem.n) : '-'} por loja</strong></div></div>` : '';
     const avisos = [T.ver ? `${T.ver} loja(s) em verificação (sem estoque final), fora dos totais` : '', T.conf ? `${T.conf} loja(s) com estoque final maior que o inicial (reposição?), fora dos totais` : '', V.parcial ? `${V.parcial} loja(s) com semana(s) sem estoque completo, que ficaram fora da soma` : '', V.semRede ? `${V.semRede} loja(s) sem rede encontrada no sistema (cadastre a rede ou ajuste o nome e recarregue a planilha)` : ''].filter(Boolean).join(' · ');
     return `<div class="card"><h2>Ações promocionais</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">${seletor}<button type="button" id="promo-xlsx" style="padding:9px 14px;border-radius:6px;border:none;background:#1E7B4A;color:#fff;font-weight:bold;cursor:pointer;">⬇ Baixar Excel</button></div>
       <p style="font-size:12px;color:var(--cor-texto-secundario);margin-top:8px;text-transform:none;">Período: <strong>${esc(V.per)}</strong>${promoBusca ? ' · filtro: <strong>' + esc(promoBusca) + '</strong>' : ''}. Vendido = estoque inicial − final, fechado por semana. Fardo = 12 unidades.</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">${cx('Estoque inicial', promoPF(T.ini) || '0', 'fardos · ' + T.n + ' loja(s)', '#2980B9')}${cx('Estoque final', promoPF(T.fim) || '0', 'fardos', '#8E44AD')}${cx('Vendido', promoPF(T.v) || '0', 'fardos no período', '#1E7B4A')}</div>
       ${avisos ? `<p style="font-size:12px;color:#B9770E;margin-top:8px;text-transform:none;">${esc(avisos)}.</p>` : ''}${cmp}</div>
-      <div class="card"><h2>Loja a loja</h2><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#F8F9FA;font-size:11px;text-transform:uppercase;"><th style="${th}text-align:left;">Loja</th><th style="${th}text-align:center;" title="Verde = houve degustação nesta loja. Clique para ver.">Lojas com degustação</th><th style="${th}">Estoque inicial (fardos)</th><th style="${th}">Estoque final (fardos)</th><th style="${th}">Vendido (fardos)</th></tr></thead><tbody>${lin}<tr style="background:#F8F9FA;font-weight:bold;"><td style="${td}text-align:left;">Total (lojas confirmadas)</td><td style="${td}"></td><td style="${td}">${promoPF(T.ini)}</td><td style="${td}">${promoPF(T.fim)}</td><td style="${td}">${promoPF(T.v)}</td></tr></tbody></table></div></div>`;
+      <div class="card"><h2>Com estoque inicial e final</h2>${L1.length ? '' : '<p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;">Nenhuma loja com estoque inicial e final neste período.</p>'}<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#F8F9FA;font-size:11px;text-transform:uppercase;"><th style="${th}text-align:left;">Loja</th><th style="${th}text-align:center;" title="Verde = houve degustação nesta loja. Clique para ver.">Lojas com degustação</th><th style="${th}">Estoque inicial (fardos)</th><th style="${th}">Estoque final (fardos)</th><th style="${th}">Vendido (fardos)</th></tr></thead><tbody>${lin}<tr style="background:#F8F9FA;font-weight:bold;"><td style="${td}text-align:left;">Total (lojas confirmadas)</td><td style="${td}"></td><td style="${td}">${promoPF(T.ini)}</td><td style="${td}">${promoPF(T.fim)}</td><td style="${td}">${promoPF(T.v)}</td></tr></tbody></table></div></div>${bloco2}`;
   }
   // Moldura da aba: ações promocionais em cima; o painel antigo de degustações vai para um bloco recolhido.
   function renderizarDegustacoes() {
@@ -5657,6 +5672,7 @@
     det.appendChild(corpo); c.appendChild(det);
     const topo = document.createElement('div'); topo.innerHTML = promoHTML(); c.insertBefore(topo, det);
     det.addEventListener('toggle', () => { if (det.open) promoAbre.add('__deg'); else promoAbre.delete('__deg'); });
+    const dsem = c.querySelector('#promo-det-sem'); if (dsem) dsem.addEventListener('toggle', () => { if (dsem.open) promoAbre.add('__sem'); else promoAbre.delete('__sem'); });
     const ref = () => { promoLimpaAbertos(); renderizarDegustacoes(); };
     const on = (id, ev, fn) => { const e = c.querySelector(id); if (e) e[ev] = fn; };
     on('#promo-busca', 'oninput', function () { promoBusca = this.value; const pos = this.selectionStart; ref(); const n = c.querySelector('#promo-busca'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* ignora */ } } });
@@ -5666,7 +5682,7 @@
   }
   function promoXLSX() {
     if (typeof XLSX === 'undefined') return;
-    const V = promoVisao(), a = { nome: V.rot, ini: '', fim: '' }, L = V.L, T = promoTot(L), f = n => n == null ? null : Math.round(n / PROMO_FARDO * 10) / 10;
+    const V = promoVisao(), a = { nome: V.rot, ini: '', fim: '' }, L = V.L, T = promoTot(L), f = n => n == null ? null : Math.round(n / PROMO_FARDO);
     const wb = XLSX.utils.book_new();
     const resumo = [['Ações promocionais: ' + (a.nome || '')], ['Período', V.per], ['Fardo = 12 unidades. Vendido = estoque inicial − final. Lojas em verificação ficam fora dos totais.'], [],
       ['Indicador', 'Fardos'], ['Estoque inicial (lojas confirmadas)', f(T.ini)], ['Estoque final', f(T.fim)], ['Vendido', f(T.v)], ['Lojas com degustação: vendido', f(T.com.v)], ['Lojas com degustação: por loja', T.com.n ? f(T.com.v / T.com.n) : null], ['Lojas sem degustação: vendido', f(T.sem.v)], ['Lojas sem degustação: por loja', T.sem.n ? f(T.sem.v / T.sem.n) : null], ['Lojas em verificação', T.ver]];
