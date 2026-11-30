@@ -5551,6 +5551,9 @@
     return 'Fim de semana ' + n + (sab.slice(0, 7) === promoMesAtivo() ? '' : ' (' + MES[+sab.slice(5, 7) - 1] + ')');
   };
   // Monta as linhas loja a loja da visão escolhida (o estoque é fechado por semana; períodos maiores somam as semanas confirmadas de cada loja).
+  // Chave para reconhecer a mesma loja escrita de formas diferentes ("G2 Atacado de Bebidas – Santo André/SP" = "G2 Bebidas – Santo André/SP"); números (Loja 1 × Loja 3) continuam diferenciando.
+  const PROMO_STOP = new Set(['DE', 'DA', 'DO', 'DAS', 'DOS', 'E', 'ATACADO', 'ATACADISTA', 'BEBIDAS', 'BEBIDA', 'DISTRIBUIDORA', 'COMERCIO', 'SUPERMERCADO', 'SUPERMERCADOS', 'SP', 'LTDA']);
+  const promoChaveLoja = nome => String(nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z0-9]+/).filter(t => t && !PROMO_STOP.has(t)).sort().join(' ');
   function promoVisao() {
     const todos = promoItens(), mes = promoMesAtivo(), semanas = promoAjusta();
     let itens, rot, per;
@@ -5560,16 +5563,19 @@
     else { itens = todos; rot = 'Acumulado'; per = 'acumulado de todas as semanas carregadas'; }
     const sem = {}; // semana + loja
     itens.forEach(x => {
-      const wk = promoSegundaDe(x.data), k = wk + '|' + promoNorm(x.lojaRel), l = sem[k] = sem[k] || { wk, nome: x.lojaRel, rede: x.rede, redeNome: x.redeNome, lojaSis: x.lojaSis, ini: null, fim: null, degs: [] };
-      if (l.ini == null && x.estIni != null) l.ini = x.estIni; if (l.fim == null && x.estFim != null) l.fim = x.estFim; if (x.deg) l.degs.push(x.deg);
+      const wk = promoSegundaDe(x.data), k = wk + '|' + promoChaveLoja(x.lojaRel), l = sem[k] = sem[k] || { wk, nome: x.lojaRel, rede: x.rede, redeNome: x.redeNome, lojaSis: x.lojaSis, ini: null, fim: null, soma: null, degs: [] };
+      if (l.ini == null && x.estIni != null) l.ini = x.estIni; if (l.fim == null && x.estFim != null) l.fim = x.estFim;
+      if (x.estFim != null) l.soma = (l.soma || 0) + x.estFim; // loja com degustação em 2 dias: os dias somam
+      if (x.deg) l.degs.push(x.deg);
     });
     const porLoja = {};
     Object.values(sem).forEach(w => {
-      const k = promoNorm(w.nome), l = porLoja[k] = porLoja[k] || { cod: 'L:' + k, nome: w.nome, rede: w.rede, redeNome: w.redeNome, lojaSis: w.lojaSis, ini: 0, fim: 0, v: 0, nok: 0, nver: 0, nconf: 0, degs: [] };
+      const k = promoChaveLoja(w.nome), l = porLoja[k] = porLoja[k] || { cod: 'L:' + k, nome: w.nome, rede: w.rede, redeNome: w.redeNome, lojaSis: w.lojaSis, ini: 0, fim: 0, v: 0, nok: 0, nest: 0, ndir: 0, nver: 0, nconf: 0, degs: [] };
       l.degs = l.degs.concat(w.degs);
-      if (w.ini == null || w.fim == null) l.nver++; else if (w.ini - w.fim < 0) l.nconf++; else { l.nok++; l.ini += w.ini; l.fim += w.fim; l.v += w.ini - w.fim; }
+      // Sem estoque inicial na semana (coluna K vazia) mas com quantidade na L: a L é a quantidade vendida em fardos e os dias da mesma loja são somados.
+      if (w.ini == null && w.soma != null) { l.nok++; l.ndir++; l.v += w.soma; } else if (w.ini == null || w.fim == null) l.nver++; else if (w.ini - w.fim < 0) l.nconf++; else { l.nok++; l.nest++; l.ini += w.ini; l.fim += w.fim; l.v += w.ini - w.fim; }
     });
-    let L = Object.values(porLoja).map(l => Object.assign(l, { st: l.nok ? 'ok' : (l.nconf ? 'conf' : 'ver'), ini: l.nok ? l.ini : null, fim: l.nok ? l.fim : null, v: l.nok ? l.v : null }));
+    let L = Object.values(porLoja).map(l => Object.assign(l, { st: l.nok ? 'ok' : (l.nconf ? 'conf' : 'ver'), ini: l.nest ? l.ini : null, fim: l.nest ? l.fim : null, v: l.nok ? l.v : null, direto: l.ndir > 0 && !l.nest }));
     if (promoModo === 'semana') { const man = promoBase().acoes.find(a => a.id === promoSemSel); if (man) L = L.concat(promoLinhasCod(man)); }
     const b = promoNorm(promoBusca); if (b) L = L.filter(l => promoNorm(l.nome + ' ' + (l.redeNome || '') + ' ' + (l.lojaSis || '')).includes(b));
     L.sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR', { numeric: true }));
@@ -5621,11 +5627,12 @@
     const D = n => `<span style="display:inline-block;min-width:22px;padding:2px 6px;border-radius:4px;background:#27AE60;color:#fff;font-weight:bold;font-size:11px;">D</span>`;
     const th = 'padding:7px 8px;text-align:right;white-space:nowrap;', td = 'padding:7px 8px;text-align:right;border-bottom:1px solid #EEF0EF;';
     const linhaDeg = r => `<div style="padding:6px 0;border-bottom:1px dashed #E4E6E5;"><div><strong>${esc(degDataBR(r.data))} ${esc(degDiaSemana(r.data))}</strong> · ${esc(r.produto || r.produtoRel || '')} · promotora ${esc(r.promotora || '-')}</div><div style="color:#555;">Abordagens ${degN(r.abord) || '-'} · Aceitaram ${degN(r.aceit) || '-'} · Utilizada Demonstração ${degF(r.fardos) || '-'} · Vendas ${degF(degVendas(r)) || '-'} · Demo vs Vendas ${degRat(degVendas(r), r.fardos) || '-'} · Sem ação (mesmo PDV) ${r.vendasBaseUn != null ? degF(r.vendasBaseUn) : 's/info'}</div>${r.feedback ? `<div style="color:#555;font-style:italic;">${esc(r.feedback)}</div>` : ''}</div>`;
+    const totalDeg = ds => { const s = f => ds.reduce((n, r) => n + (+f(r) || 0), 0); return `<div style="padding:6px 0;font-weight:bold;color:#1E7B4A;">Total dos ${ds.length} dias · Abordagens ${degN(s(r => r.abord)) || '-'} · Aceitaram ${degN(s(r => r.aceit)) || '-'} · Utilizada Demonstração ${degF(s(r => r.fardos)) || '-'} · Vendas ${degF(s(degVendas)) || '-'} · Demo vs Vendas ${degRat(s(degVendas), s(r => r.fardos)) || '-'}</div>`; };
     const lin = L.map(l => {
       const ab = promoAbre.has(l.cod);
       const bad = l.st === 'ver' ? 'color:#888;font-style:italic;' : l.st === 'conf' ? 'color:#B9770E;' : '';
-      const fimTxt = l.st === 'ver' ? 'verificando' : promoPF(l.fim), vTxt = l.st === 'ver' ? 'verificando' : l.st === 'conf' ? '⚠ conferir' : promoPF(l.v);
-      return `<tr style="${l.st === 'ver' ? 'background:#F6F6F6;' : ''}"><td style="${td}text-align:left;font-weight:bold;">${esc(l.nome)} ${/^L:/.test(l.cod) ? '' : `<span style="color:#999;font-weight:normal;font-size:11px;">${esc(l.cod)}</span>`}<div style="font-weight:normal;font-size:11px;${l.rede ? 'color:#8A9AA5;' : 'color:#B9770E;'}">${l.rede ? esc(l.redeNome) + (l.lojaSis ? ' · ' + esc(l.lojaSis) : '') : 'sem rede no sistema'}</div></td><td style="${td}text-align:center;">${l.degs.length ? `<button type="button" data-promo-d="${esc(l.cod)}" title="Ver a degustação desta loja" style="border:none;background:none;cursor:pointer;padding:0;">${D()}</button>` : ''}</td><td style="${td}">${promoPF(l.ini) || '-'}</td><td style="${td}${bad}">${fimTxt}</td><td style="${td}font-weight:bold;${bad}">${vTxt}</td></tr>${ab && l.degs.length ? `<tr><td colspan="5" style="padding:8px 14px;background:#F1FAF4;font-size:12px;text-transform:none;border-bottom:1px solid #D5EBDD;"><div style="font-weight:bold;color:#1E7B4A;margin-bottom:2px;">Degustação nesta loja</div>${l.degs.map(linhaDeg).join('')}</td></tr>` : ''}`;
+      const fimTxt = l.st === 'ver' ? 'verificando' : (promoPF(l.fim) || '-'), vTxt = l.st === 'ver' ? 'verificando' : l.st === 'conf' ? '⚠ conferir' : promoPF(l.v);
+      return `<tr style="${l.st === 'ver' ? 'background:#F6F6F6;' : ''}"><td style="${td}text-align:left;font-weight:bold;">${esc(l.nome)} ${/^L:/.test(l.cod) ? '' : `<span style="color:#999;font-weight:normal;font-size:11px;">${esc(l.cod)}</span>`}<div style="font-weight:normal;font-size:11px;${l.rede ? 'color:#8A9AA5;' : 'color:#B9770E;'}">${l.rede ? esc(l.redeNome) + (l.lojaSis ? ' · ' + esc(l.lojaSis) : '') : 'sem rede no sistema'}${l.direto ? ' · venda informada' : ''}</div></td><td style="${td}text-align:center;">${l.degs.length ? `<button type="button" data-promo-d="${esc(l.cod)}" title="Ver a degustação desta loja" style="border:none;background:none;cursor:pointer;padding:0;">${D()}</button>` : ''}</td><td style="${td}">${promoPF(l.ini) || '-'}</td><td style="${td}${bad}">${fimTxt}</td><td style="${td}font-weight:bold;${bad}">${vTxt}</td></tr>${ab && l.degs.length ? `<tr><td colspan="5" style="padding:8px 14px;background:#F1FAF4;font-size:12px;text-transform:none;border-bottom:1px solid #D5EBDD;"><div style="font-weight:bold;color:#1E7B4A;margin-bottom:2px;">Degustação nesta loja</div>${l.degs.map(linhaDeg).join('')}${l.degs.length > 1 ? totalDeg(l.degs) : ''}</td></tr>` : ''}`;
     }).join('');
     const seletor = promoControles('promo') + `<input id="promo-busca" type="search" placeholder="Buscar rede ou loja…" value="${esc(promoBusca)}" style="padding:8px 10px;border:1px solid #CCC;border-radius:6px;font-size:13px;text-transform:none;width:190px;">`;
     const cmp = T.com.n || T.sem.n ? `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 0;">
