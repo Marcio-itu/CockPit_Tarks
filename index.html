@@ -4317,6 +4317,16 @@
   }
 
   // Dados do mês: dias, feriados e, por rede, as lojas com pelo menos uma visita comprovada.
+  // Promotor da planilha da Pacto ao lado do nome: "G Jefferson". Destaca quando nenhum dos promotores das fotos tem o mesmo primeiro nome.
+  const sistPrim = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().split(/\s+/)[0] || '';
+  function sistBadgeG(prom, fotos) {
+    if (!prom) return '';
+    const nomes = Array.from(fotos || []), dif = nomes.length && !nomes.some(n => sistPrim(n) === sistPrim(prom));
+    const tit = 'Promotor na planilha da Pacto (G)' + (dif ? ' · nas fotos: ' + nomes.join(', ') : '');
+    return ` <span title="${esc(tit)}" style="display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;background:#FDEBD8;color:#B9770E;font-size:10px;font-weight:bold;${dif ? 'outline:1.5px solid #C0392B;' : ''}"><span style="display:inline-block;width:12px;height:12px;line-height:12px;text-align:center;border-radius:2px;background:#E67E22;color:#fff;font-size:8px;margin-right:4px;">G</span>${esc(prom)}${dif ? ' ≠' : ''}</span>`;
+  }
+  // Lista "promotores por dia": Books (foto) e G (planilha), conforme o filtro.
+  const sistNotas = x => [].concat(grpModo === 'grupo' ? [] : (x.notas || []), grpModo === 'books' ? [] : (x.notasG || [])).sort((a, b) => a.d.localeCompare(b.d) || !!a.g - !!b.g || String(a.prom).localeCompare(String(b.prom), 'pt-BR'));
   function sistMontarMes(mes) {
     const D = sistDados();
     const [ano, mesN] = mes.split('-').map(Number), nDias = new Date(Date.UTC(ano, mesN, 0)).getUTCDate();
@@ -4335,8 +4345,9 @@
       if (v.d.slice(0, 7) !== mes) return;
       let a = gr.get(v.r); if (!a) gr.set(v.r, a = { nome: v.rn, lojas: new Map() });
       let l = a.lojas.get(v.l); if (!l) a.lojas.set(v.l, l = new Set()); l.add(v.d);
+      if (v.p) { a.proms = a.proms || new Map(); a.proms.set(v.l, v.p); }
     });
-    const gLojasDe = rk => { const a = gr.get(rk); return a ? Array.from(a.lojas.entries()).map(([nome, dias]) => ({ nome, dias })).sort((x, y) => sistCmp(x.nome, y.nome, x.dias.size, y.dias.size)) : []; };
+    const gLojasDe = rk => { const a = gr.get(rk); return a ? Array.from(a.lojas.entries()).map(([nome, dias]) => ({ nome, dias, prom: a.proms ? a.proms.get(nome) || '' : '' })).sort((x, y) => sistCmp(x.nome, y.nome, x.dias.size, y.dias.size)) : []; };
     const mapa = new Map(), blAll = new Map();
     D.redes.forEach(r => r.lojas.forEach(l => blAll.set(l.key, { key: l.key, rk: l.rk, nome: l.nome })));
     D.redes.forEach(r => {
@@ -4350,13 +4361,19 @@
       // Loja do WhatsApp (planilha da Pacto) que é a mesma loja do Book: os dias G entram na linha do Book (quando não há ✓ no dia).
       const gLojas = gLojasDe(r.rk).map(gl => {
         const p = grpPar(r.rk, gl.nome, blAll), x = p.key ? lojas.find(z => z.l.key === p.key) : null;
-        if (x) { x.gd = x.gd || new Set(); gl.dias.forEach(d => { if (!x.l.dias.has(d)) x.gd.add(d); }); gl.par = p.key; }
+        if (x) { x.gprom = gl.prom || x.gprom || ''; x.gd = x.gd || new Set(); gl.dias.forEach(d => { if (!x.l.dias.has(d)) x.gd.add(d); }); gl.par = p.key; }
         return gl;
       });
       mapa.set(r.rk, { r, lojas, notas, degDias: g ? g.dias : new Map(), gLojas });
     });
     dg.forEach((g, rk) => { if (!mapa.has(rk)) mapa.set(rk, { r: { rk, nome: g.nome, lojas: new Map() }, lojas: [], degDias: g.dias, gLojas: gLojasDe(rk) }); });
     gr.forEach((a, rk) => { if (!mapa.has(rk)) mapa.set(rk, { r: { rk, nome: a.nome, lojas: new Map() }, lojas: [], degDias: new Map(), gLojas: gLojasDe(rk) }); });
+    // Promotor por dia também para os dias G (planilha da Pacto): o escalado da loja, nos dias que só o WhatsApp comprova (dia com foto no Book fica só no Book).
+    mapa.forEach(m => {
+      const nt = new Map();
+      m.gLojas.forEach(gl => { if (!gl.prom) return; const x = gl.par ? m.lojas.find(z => z.l.key === gl.par) : null; gl.dias.forEach(d => { if (x && x.l.dias.has(d)) return; const k = d + '|' + gl.prom; nt.set(k, (nt.get(k) || 0) + 1); }); });
+      m.notasG = Array.from(nt.entries()).map(([k, n]) => { const i = k.indexOf('|'); return { d: k.slice(0, i), prom: k.slice(i + 1), n, g: true }; });
+    });
     const redes = Array.from(mapa.values()).filter(x => x.lojas.length || x.degDias.size || x.gLojas.length).map(x => Object.assign(x, { nVis: x.lojas.length })).sort((a, b) => sistCmp(a.r.nome, b.r.nome, a.lojas.reduce((t, l) => t + l.exec, 0), b.lojas.reduce((t, l) => t + l.exec, 0)));
     return { dias, fer, redes };
   }
@@ -4405,7 +4422,8 @@
     } catch (e) { blocosRede = ''; }
     const lojas = sel ? sel.lojas.slice().sort((a, b) => sistCmp(a.l.nome, b.l.nome, a.vis.length, b.vis.length)) : [];
     let totExec = 0, totFotos = 0; const proms = new Set();
-    const linhas = lojas.map(({ l, vis, fotos, exec, gd }) => {
+    const linhas = lojas.map(({ l, vis, fotos, exec, gd, gprom }) => {
+      const fotosProm = new Set(); vis.forEach(d => l.dias.get(d).proms.forEach(p => fotosProm.add(p)));
       totExec += exec; totFotos += fotos; const gdA = grpModo === 'tudo' && gd && gd.size ? gd : null;
       const cel = dias.map(d => {
         const real = l.dias.get(d), feriado = fer.get(d), dom = sistDow(d) === 6;
@@ -4416,10 +4434,10 @@
         else if (dom) cls = 'sv-dom';
         return `<td class="sv ${cls}" title="${esc(tit.join(' | '))}">${txt}</td>`;
       }).join('');
-      return `<tr><td class="sv-n" style="border-left:5px solid #27AE60;"><b>${esc(l.nome)}</b></td>${cel}<td class="sv-t">${vis.length + (gdA ? gdA.size : 0)}</td></tr>`;
+      return `<tr><td class="sv-n" style="border-left:5px solid #27AE60;"><b>${esc(l.nome)}</b>${grpModo === 'books' ? '' : sistBadgeG(gprom, fotosProm)}</td>${cel}<td class="sv-t">${vis.length + (gdA ? gdA.size : 0)}</td></tr>`;
     }).join('');
     const degLinha = sel && sel.degDias.size ? `<tr><td class="sv-n" style="color:#1F618D;"><b>Degustação</b></td>${dias.map(d => `<td class="sv ${sel.degDias.has(d) ? 'sv-deg' : (sistDow(d) === 6 ? 'sv-dom' : '')}" title="${sel.degDias.has(d) ? esc('Degustação em ' + rotuloData(d) + ' (' + sel.degDias.get(d) + ' ação/ões)') : ''}">${sel.degDias.has(d) ? 'D' : ''}</td>`).join('')}<td class="sv-t" style="color:#2471A3;">${sel.degDias.size}</td></tr>` : '';
-    const gLinhas = sel ? sel.gLojas.filter(gl => grpModo === 'grupo' || !gl.par).map(gl => `<tr><td class="sv-n" style="color:#B9770E;border-left:5px solid #E67E22;"><b>${esc(gl.nome)}</b></td>${dias.map(d => { const tem = gl.dias.has(d), fe = fer.get(d); const cls = tem ? (fe ? 'sv-fora' : 'sv-grp') : (fe ? 'sv-fer' : (sistDow(d) === 6 ? 'sv-dom' : '')); const tit = tem ? 'Via WhatsApp em ' + rotuloData(d) + (fe ? ' · feriado: ' + fe : '') : (fe || ''); return `<td class="sv ${cls}" title="${esc(tit)}">${tem ? 'G' : (fe ? 'F' : '')}</td>`; }).join('')}<td class="sv-t" style="color:#B9770E;">${gl.dias.size}</td></tr>`).join('') : '';
+    const gLinhas = sel ? sel.gLojas.filter(gl => grpModo === 'grupo' || !gl.par).map(gl => `<tr><td class="sv-n" style="color:#B9770E;border-left:5px solid #E67E22;"><b>${esc(gl.nome)}</b>${sistBadgeG(gl.prom, null)}</td>${dias.map(d => { const tem = gl.dias.has(d), fe = fer.get(d); const cls = tem ? (fe ? 'sv-fora' : 'sv-grp') : (fe ? 'sv-fer' : (sistDow(d) === 6 ? 'sv-dom' : '')); const tit = tem ? 'Via WhatsApp em ' + rotuloData(d) + (fe ? ' · feriado: ' + fe : '') : (fe || ''); return `<td class="sv ${cls}" title="${esc(tit)}">${tem ? 'G' : (fe ? 'F' : '')}</td>`; }).join('')}<td class="sv-t" style="color:#B9770E;">${gl.dias.size}</td></tr>`).join('') : '';
     const cab = dias.map(d => { const w = sistDow(d); return `<th class="${w === 6 ? 'sv-dom' : ''}">${Number(d.slice(8))}<br><small>${SIST_DOW[w]}</small></th>`; }).join('');
     const caixa = (rot, val, cor, sub) => `<div style="flex:1;min-width:110px;padding:10px 6px;background:#F8F9FA;border-radius:6px;text-align:center;border-top:3px solid ${cor};"><div style="font-size:11px;color:var(--cor-texto-secundario);text-transform:uppercase;">${rot}</div><div style="font-family:var(--fonte-titulo);font-size:24px;font-weight:900;color:${cor};">${val}</div><div style="font-size:10px;color:var(--cor-texto-secundario);">${sub || '&nbsp;'}</div></div>`;
     container.innerHTML = `<style>
@@ -4454,7 +4472,7 @@
         </div>
         <div class="sv-leg" style="gap:12px;margin:4px 0 8px;font-size:10.5px;color:#666;"><span><i class="sv-q" style="background:#27AE60"></i>✓ foto (Mob2con)</span><span><i class="sv-q" style="background:#E67E22"></i>G WhatsApp</span><span><i class="sv-q" style="background:#2980B9"></i>D degustação</span><span><i class="sv-q" style="box-shadow:inset 0 0 0 2px #E67E22;background:#fff"></i>visita em feriado</span><span><i class="sv-q" style="background:#D9DEE2"></i>F feriado</span><span><i class="sv-q" style="background:#EDEDED"></i>domingo</span></div>
         <div class="sv-rolagem" style="overflow:auto;max-height:calc(100vh - 170px);"><table><thead><tr><th style="text-align:left;padding-left:8px;position:sticky;left:0;z-index:6;background:#F0F2F1;">Loja</th>${cab}<th>Dias</th></tr></thead><tbody>${degLinha}${grpModo === 'grupo' ? '' : linhas}${grpModo === 'books' ? '' : gLinhas}</tbody></table></div>
-        ${sel && sel.notas && sel.notas.length && grpModo !== 'grupo' ? `<div style="margin-top:12px;font-size:11px;color:var(--cor-texto-secundario);line-height:1.5;"><div style="font-weight:bold;text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px;">Promotores por dia (Books)</div><ul style="margin:0;padding-left:16px;columns:2 260px;">${sel.notas.map(n => `<li>${esc(sistDataCurta(n.d))} - ${esc(String(n.prom || 'promotor não identificado'))}${n.n > 1 ? ' (' + n.n + ' lojas)' : ''}</li>`).join('')}</ul></div>` : ''}
+        ${(sel && sistNotas(sel).length) ? `<div style="margin-top:12px;font-size:11px;color:var(--cor-texto-secundario);line-height:1.5;"><div style="font-weight:bold;text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px;">Promotores por dia (Books${grpModo === 'books' ? '' : ' · <span style="color:#B9770E;">G = planilha da Pacto / WhatsApp</span>'})</div><ul style="margin:0;padding-left:16px;columns:2 260px;">${sistNotas(sel).map(n => `<li${n.g ? ' style="color:#B9770E;"' : ''}>${esc(sistDataCurta(n.d))} - ${n.g ? '<span style="display:inline-block;width:14px;height:14px;line-height:14px;text-align:center;border-radius:2px;background:#E67E22;color:#fff;font-size:9px;font-weight:bold;margin-right:4px;vertical-align:1px;">G</span>' : ''}${esc(String(n.prom || 'promotor não identificado'))}${n.n > 1 ? ' (' + n.n + ' lojas)' : ''}</li>`).join('')}</ul></div>` : ''}
         <p style="font-size:11px;color:var(--cor-texto-secundario);margin-top:10px;">Valor = visitas comprovadas por foto × preço da visita da rede no Fechamento da Pacto; é o que as fotos sustentam, não o valor cobrado. Passe o mouse sobre um dia verde para ver quantas fotos e qual promotor. Dia sem verde significa que não há foto nos Books importados, o que também pode ser um Book que ainda não chegou.</p>
       </div>`;
     grpLigarToggle(container, renderizarSistematica);
@@ -4528,7 +4546,7 @@
       (grpModo === 'books' ? [] : x.gLojas.filter(gl => grpModo === 'grupo' || !gl.par)).forEach(gl => {
         if (y + RH > FUNDO) { doc.addPage(); y = TOPO; cabecalhoTabela(); }
         doc.setDrawColor(228, 230, 229); doc.setLineWidth(0.1);
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(6.8); doc.setTextColor(185, 119, 14); doc.text(cortar(gl.nome + ' (WhatsApp)', WL - 3), MG + 1.5, y + 3.6);
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(6.8); doc.setTextColor(185, 119, 14); doc.text(cortar(gl.nome + (gl.prom ? ' · G ' + gl.prom : '') + ' (WhatsApp)', WL - 3), MG + 1.5, y + 3.6);
         dias.forEach((d, i) => {
           const cx = MG + WL + i * WD;
           const fe = fer.get(d);
@@ -4543,11 +4561,11 @@
         doc.rect(MG, y, WL, RH, 'S'); doc.rect(MG + WL + dias.length * WD, y, WT, RH, 'S');
         y += RH;
       });
-      (grpModo === 'grupo' ? [] : x.lojas).slice().sort((a, b) => sistCmp(a.l.nome, b.l.nome, a.vis.length, b.vis.length)).forEach(({ l, vis: vs, gd }) => {
+      (grpModo === 'grupo' ? [] : x.lojas).slice().sort((a, b) => sistCmp(a.l.nome, b.l.nome, a.vis.length, b.vis.length)).forEach(({ l, vis: vs, gd, gprom }) => {
         const gdA = grpModo === 'tudo' && gd && gd.size ? gd : null;
         if (y + RH > FUNDO) { doc.addPage(); y = TOPO; cabecalhoTabela(); }
         doc.setDrawColor(228, 230, 229); doc.setLineWidth(0.1);
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(6.8); doc.setTextColor(30, 30, 30); doc.text(cortar(l.nome, WL - 3), MG + 1.5, y + 3.6);
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(6.8); doc.setTextColor(30, 30, 30); doc.text(cortar(l.nome + (gprom && grpModo !== 'books' ? ' · G ' + gprom : ''), WL - 3), MG + 1.5, y + 3.6);
         dias.forEach((d, i) => {
           const cx = MG + WL + i * WD, real = l.dias.has(d), feriado = fer.get(d), dom = sistDow(d) === 6;
           if (real) {
@@ -4569,14 +4587,15 @@
       const leg = (cor, borda, txt) => { if (borda) { doc.setDrawColor(230, 126, 34); doc.setLineWidth(0.5); doc.setFillColor(255, 255, 255); doc.rect(lx, y, 4, 3, 'FD'); } else { doc.setFillColor(cor[0], cor[1], cor[2]); doc.rect(lx, y, 4, 3, 'F'); } doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); doc.setTextColor(80, 80, 80); doc.text(txt, lx + 5.5, y + 2.4); lx += 6 + doc.getTextWidth(txt) + 6; };
       leg([39, 174, 96], false, 'dia com foto da loja'); leg(null, true, 'com foto em feriado nacional'); leg([217, 222, 226], false, 'F feriado nacional'); leg([41, 128, 185], false, 'D dia de degustação na rede'); leg([237, 237, 237], false, 'domingo'); leg([230, 126, 34], false, 'G visita via WhatsApp');
       // nota de rodapé: promotor por dia (Books)
-      if (x.notas && x.notas.length && grpModo !== 'grupo') {
+      const ntsPdf = sistNotas(x);
+      if (ntsPdf.length) {
         y += 8; if (y + 10 > FUNDO) { doc.addPage(); y = TOPO; }
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(7); doc.setTextColor(90, 100, 105); doc.text('PROMOTORES POR DIA (BOOKS)', MG, y); y += 4;
-        const col = (PW - 2 * MG) / 2, linhas = Math.ceil(x.notas.length / 2);
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(7); doc.setTextColor(90, 100, 105); doc.text('PROMOTORES POR DIA (BOOKS' + (grpModo === 'books' ? '' : ' · G = PLANILHA DA PACTO / WHATSAPP') + ')', MG, y); y += 4;
+        const col = (PW - 2 * MG) / 2, linhas = Math.ceil(ntsPdf.length / 2);
         doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5);
         for (let i = 0; i < linhas; i++) {
           if (y + 3.5 > FUNDO) { doc.addPage(); y = TOPO; }
-          [0, 1].forEach(c => { const n = x.notas[i + c * linhas]; if (!n) return; doc.text('• ' + sistDataCurta(n.d) + ' - ' + cortar(String(n.prom || 'promotor não identificado') + (n.n > 1 ? ' (' + n.n + ' lojas)' : ''), col - 8), MG + c * col, y); });
+          [0, 1].forEach(c => { const n = ntsPdf[i + c * linhas]; if (!n) return; doc.setTextColor(90, 100, 105); const pre = '• ' + sistDataCurta(n.d) + ' - '; doc.text(pre, MG + c * col, y); let px = MG + c * col + doc.getTextWidth(pre); if (n.g) { doc.setFillColor(230, 126, 34); doc.rect(px, y - 2.3, 2.6, 2.6, 'F'); doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(5); doc.text('G', px + 1.3, y - 0.3, { align: 'center' }); doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); px += 3.6; doc.setTextColor(185, 119, 14); } doc.text(cortar(String(n.prom || 'promotor não identificado') + (n.n > 1 ? ' (' + n.n + ' lojas)' : ''), col - 8 - (px - MG - c * col)), px, y); });
           y += 3.4;
         }
       }
@@ -5227,17 +5246,19 @@
       if (hi < 0) { out.ignoradas.push(n.trim()); return; }
       const cab = rows[hi + 1] || [], cl0 = cab.findIndex(v => /nome\s*da\s*loja/i.test(String(v))), cl = cl0 < 0 ? 0 : cl0;
       const dcols = []; (rows[hi] || []).forEach((v, j) => { if (v instanceof Date) dcols.push([j, grpIso(v)]); });
+      const cp0 = cab.findIndex(v => /promotor/i.test(String(v))), cp = cp0 < 0 ? -1 : cp0; // coluna "Promotores" da planilha (quem a Pacto escalou)
       const rn = n.replace(/\s+/g, ' ').trim(), rk = grpChaveAba(rn); let g = 0, s = 0, meta = 0, temMeta = false;
       let cm = -1; for (const ri of [hi, hi + 1]) { (rows[ri] || []).forEach((v, j) => { if (cm < 0 && /^meta$/i.test(String(v).trim())) cm = j; }); }
       rows.slice(hi + 2).forEach(l => {
         const loja = String(l[cl] == null ? '' : l[cl]).replace(/\s+/g, ' ').trim(); if (!loja) return;
+        const prom = cp >= 0 ? String(l[cp] == null ? '' : l[cp]).replace(/\s+/g, ' ').trim() : '';
         if (cm >= 0 && typeof l[cm] === 'number') { meta += l[cm]; temMeta = true; }
         dcols.forEach(([j, d]) => {
           const v = l[j]; if (v === '' || v == null) return;
           const cls = grpClasse(v), k = rk + '|' + loja + '|' + d;
           if (cls === 'sistema') { out.sistema++; s++; return; }
           if (vistos.has(k)) return; vistos.add(k);
-          out.visitas.push({ r: rk, rn, l: loja, d }); g++;
+          out.visitas.push(prom ? { r: rk, rn, l: loja, d, p: prom } : { r: rk, rn, l: loja, d }); g++;
         });
       });
       if (temMeta) out.metas[rk] = (out.metas[rk] || 0) + meta;
