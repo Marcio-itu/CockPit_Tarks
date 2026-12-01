@@ -4337,7 +4337,8 @@
       let l = a.lojas.get(v.l); if (!l) a.lojas.set(v.l, l = new Set()); l.add(v.d);
     });
     const gLojasDe = rk => { const a = gr.get(rk); return a ? Array.from(a.lojas.entries()).map(([nome, dias]) => ({ nome, dias })).sort((x, y) => sistCmp(x.nome, y.nome, x.dias.size, y.dias.size)) : []; };
-    const mapa = new Map();
+    const mapa = new Map(), blAll = new Map();
+    D.redes.forEach(r => r.lojas.forEach(l => blAll.set(l.key, { key: l.key, rk: l.rk, nome: l.nome })));
     D.redes.forEach(r => {
       const lojas = Array.from(r.lojas.values()).map(l => {
         const vis = dias.filter(d => l.dias.has(d));
@@ -4346,7 +4347,13 @@
       // nota de rodapé: promotor por dia (quantas lojas visitou naquele dia nesta rede)
       const nt = new Map(); lojas.forEach(x => x.vis.forEach(d => x.l.dias.get(d).proms.forEach(p => { const k = d + '|' + p; nt.set(k, (nt.get(k) || 0) + 1); })));
       const notas = Array.from(nt.entries()).map(([k, n]) => { const i = k.indexOf('|'); return { d: k.slice(0, i), prom: k.slice(i + 1), n }; }).sort((a, b) => a.d.localeCompare(b.d) || String(a.prom).localeCompare(String(b.prom), 'pt-BR'));
-      mapa.set(r.rk, { r, lojas, notas, degDias: g ? g.dias : new Map(), gLojas: gLojasDe(r.rk) });
+      // Loja do WhatsApp (planilha da Pacto) que é a mesma loja do Book: os dias G entram na linha do Book (quando não há ✓ no dia).
+      const gLojas = gLojasDe(r.rk).map(gl => {
+        const p = grpPar(r.rk, gl.nome, blAll), x = p.key ? lojas.find(z => z.l.key === p.key) : null;
+        if (x) { x.gd = x.gd || new Set(); gl.dias.forEach(d => { if (!x.l.dias.has(d)) x.gd.add(d); }); gl.par = p.key; }
+        return gl;
+      });
+      mapa.set(r.rk, { r, lojas, notas, degDias: g ? g.dias : new Map(), gLojas });
     });
     dg.forEach((g, rk) => { if (!mapa.has(rk)) mapa.set(rk, { r: { rk, nome: g.nome, lojas: new Map() }, lojas: [], degDias: g.dias, gLojas: gLojasDe(rk) }); });
     gr.forEach((a, rk) => { if (!mapa.has(rk)) mapa.set(rk, { r: { rk, nome: a.nome, lojas: new Map() }, lojas: [], degDias: new Map(), gLojas: gLojasDe(rk) }); });
@@ -4398,20 +4405,21 @@
     } catch (e) { blocosRede = ''; }
     const lojas = sel ? sel.lojas.slice().sort((a, b) => sistCmp(a.l.nome, b.l.nome, a.vis.length, b.vis.length)) : [];
     let totExec = 0, totFotos = 0; const proms = new Set();
-    const linhas = lojas.map(({ l, vis, fotos, exec }) => {
-      totExec += exec; totFotos += fotos;
+    const linhas = lojas.map(({ l, vis, fotos, exec, gd }) => {
+      totExec += exec; totFotos += fotos; const gdA = grpModo === 'tudo' && gd && gd.size ? gd : null;
       const cel = dias.map(d => {
         const real = l.dias.get(d), feriado = fer.get(d), dom = sistDow(d) === 6;
         let cls = '', txt = '', tit = [];
         if (real) { real.proms.forEach(p => proms.add(p)); cls = feriado ? 'sv-fora' : 'sv-ok'; txt = '✓'; tit.push(esc(rotuloData(d)) + (feriado ? ' · feriado: ' + feriado : '')); tit.push(real.n + ' foto(s) · ' + Array.from(real.proms).join(', ')); }
+        else if (gdA && gdA.has(d)) { cls = feriado ? 'sv-fora' : 'sv-grp'; txt = 'G'; tit.push('Via WhatsApp em ' + rotuloData(d) + (feriado ? ' · feriado: ' + feriado : '')); }
         else if (feriado) { cls = 'sv-fer'; txt = 'F'; tit.push(feriado); }
         else if (dom) cls = 'sv-dom';
         return `<td class="sv ${cls}" title="${esc(tit.join(' | '))}">${txt}</td>`;
       }).join('');
-      return `<tr><td class="sv-n" style="border-left:5px solid #27AE60;"><b>${esc(l.nome)}</b></td>${cel}<td class="sv-t">${vis.length}</td></tr>`;
+      return `<tr><td class="sv-n" style="border-left:5px solid #27AE60;"><b>${esc(l.nome)}</b></td>${cel}<td class="sv-t">${vis.length + (gdA ? gdA.size : 0)}</td></tr>`;
     }).join('');
     const degLinha = sel && sel.degDias.size ? `<tr><td class="sv-n" style="color:#1F618D;"><b>Degustação</b></td>${dias.map(d => `<td class="sv ${sel.degDias.has(d) ? 'sv-deg' : (sistDow(d) === 6 ? 'sv-dom' : '')}" title="${sel.degDias.has(d) ? esc('Degustação em ' + rotuloData(d) + ' (' + sel.degDias.get(d) + ' ação/ões)') : ''}">${sel.degDias.has(d) ? 'D' : ''}</td>`).join('')}<td class="sv-t" style="color:#2471A3;">${sel.degDias.size}</td></tr>` : '';
-    const gLinhas = sel ? sel.gLojas.map(gl => `<tr><td class="sv-n" style="color:#B9770E;border-left:5px solid #E67E22;"><b>${esc(gl.nome)}</b></td>${dias.map(d => { const tem = gl.dias.has(d), fe = fer.get(d); const cls = tem ? (fe ? 'sv-fora' : 'sv-grp') : (fe ? 'sv-fer' : (sistDow(d) === 6 ? 'sv-dom' : '')); const tit = tem ? 'Via WhatsApp em ' + rotuloData(d) + (fe ? ' · feriado: ' + fe : '') : (fe || ''); return `<td class="sv ${cls}" title="${esc(tit)}">${tem ? 'G' : (fe ? 'F' : '')}</td>`; }).join('')}<td class="sv-t" style="color:#B9770E;">${gl.dias.size}</td></tr>`).join('') : '';
+    const gLinhas = sel ? sel.gLojas.filter(gl => grpModo === 'grupo' || !gl.par).map(gl => `<tr><td class="sv-n" style="color:#B9770E;border-left:5px solid #E67E22;"><b>${esc(gl.nome)}</b></td>${dias.map(d => { const tem = gl.dias.has(d), fe = fer.get(d); const cls = tem ? (fe ? 'sv-fora' : 'sv-grp') : (fe ? 'sv-fer' : (sistDow(d) === 6 ? 'sv-dom' : '')); const tit = tem ? 'Via WhatsApp em ' + rotuloData(d) + (fe ? ' · feriado: ' + fe : '') : (fe || ''); return `<td class="sv ${cls}" title="${esc(tit)}">${tem ? 'G' : (fe ? 'F' : '')}</td>`; }).join('')}<td class="sv-t" style="color:#B9770E;">${gl.dias.size}</td></tr>`).join('') : '';
     const cab = dias.map(d => { const w = sistDow(d); return `<th class="${w === 6 ? 'sv-dom' : ''}">${Number(d.slice(8))}<br><small>${SIST_DOW[w]}</small></th>`; }).join('');
     const caixa = (rot, val, cor, sub) => `<div style="flex:1;min-width:110px;padding:10px 6px;background:#F8F9FA;border-radius:6px;text-align:center;border-top:3px solid ${cor};"><div style="font-size:11px;color:var(--cor-texto-secundario);text-transform:uppercase;">${rot}</div><div style="font-family:var(--fonte-titulo);font-size:24px;font-weight:900;color:${cor};">${val}</div><div style="font-size:10px;color:var(--cor-texto-secundario);">${sub || '&nbsp;'}</div></div>`;
     container.innerHTML = `<style>
@@ -4517,7 +4525,7 @@
         doc.rect(MG, y, WL, RH, 'S'); doc.rect(MG + WL + dias.length * WD, y, WT, RH, 'S');
         y += RH;
       }
-      (grpModo === 'books' ? [] : x.gLojas).forEach(gl => {
+      (grpModo === 'books' ? [] : x.gLojas.filter(gl => grpModo === 'grupo' || !gl.par)).forEach(gl => {
         if (y + RH > FUNDO) { doc.addPage(); y = TOPO; cabecalhoTabela(); }
         doc.setDrawColor(228, 230, 229); doc.setLineWidth(0.1);
         doc.setFont('helvetica', 'bold'); doc.setFontSize(6.8); doc.setTextColor(185, 119, 14); doc.text(cortar(gl.nome + ' (WhatsApp)', WL - 3), MG + 1.5, y + 3.6);
@@ -4535,7 +4543,8 @@
         doc.rect(MG, y, WL, RH, 'S'); doc.rect(MG + WL + dias.length * WD, y, WT, RH, 'S');
         y += RH;
       });
-      (grpModo === 'grupo' ? [] : x.lojas).slice().sort((a, b) => sistCmp(a.l.nome, b.l.nome, a.vis.length, b.vis.length)).forEach(({ l, vis: vs }) => {
+      (grpModo === 'grupo' ? [] : x.lojas).slice().sort((a, b) => sistCmp(a.l.nome, b.l.nome, a.vis.length, b.vis.length)).forEach(({ l, vis: vs, gd }) => {
+        const gdA = grpModo === 'tudo' && gd && gd.size ? gd : null;
         if (y + RH > FUNDO) { doc.addPage(); y = TOPO; cabecalhoTabela(); }
         doc.setDrawColor(228, 230, 229); doc.setLineWidth(0.1);
         doc.setFont('helvetica', 'bold'); doc.setFontSize(6.8); doc.setTextColor(30, 30, 30); doc.text(cortar(l.nome, WL - 3), MG + 1.5, y + 3.6);
@@ -4544,12 +4553,13 @@
           if (real) {
             if (feriado) { doc.setFillColor(255, 255, 255); doc.rect(cx, y, WD, RH, 'F'); doc.setDrawColor(230, 126, 34); doc.setLineWidth(0.5); doc.rect(cx + 0.3, y + 0.3, WD - 0.6, RH - 0.6, 'S'); doc.setDrawColor(228, 230, 229); doc.setLineWidth(0.1); }
             else { doc.setFillColor(39, 174, 96); doc.rect(cx, y, WD, RH, 'F'); }
-          } else if (feriado) { doc.setFillColor(217, 222, 226); doc.rect(cx, y, WD, RH, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(5.5); doc.setTextColor(90, 90, 90); doc.text('F', cx + WD / 2, y + 3.4, { align: 'center' }); }
+          } else if (gdA && gdA.has(d)) { doc.setFillColor(230, 126, 34); doc.rect(cx, y, WD, RH, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(5.5); doc.setTextColor(255, 255, 255); doc.text('G', cx + WD / 2, y + 3.4, { align: 'center' }); }
+          else if (feriado) { doc.setFillColor(217, 222, 226); doc.rect(cx, y, WD, RH, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(5.5); doc.setTextColor(90, 90, 90); doc.text('F', cx + WD / 2, y + 3.4, { align: 'center' }); }
           else if (dom) { doc.setFillColor(237, 237, 237); doc.rect(cx, y, WD, RH, 'F'); }
           doc.rect(cx, y, WD, RH, 'S');
         });
         doc.setFillColor(248, 249, 250); doc.rect(MG + WL + dias.length * WD, y, WT, RH, 'F');
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(7); doc.setTextColor(10, 61, 46); doc.text(String(vs.length), MG + WL + dias.length * WD + WT / 2, y + 3.6, { align: 'center' });
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(7); doc.setTextColor(10, 61, 46); doc.text(String(vs.length + (gdA ? gdA.size : 0)), MG + WL + dias.length * WD + WT / 2, y + 3.6, { align: 'center' });
         doc.rect(MG, y, WL, RH, 'S'); doc.rect(MG + WL + dias.length * WD, y, WT, RH, 'S');
         y += RH;
       });
@@ -5265,9 +5275,14 @@
     if (man === '-') return { key: null, origem: 'manual' };
     if (man && bookLojas.has(man)) return { key: man, origem: 'manual' };
     const cg = grpCompacto(lojaG.replace(/\(.*?\)/g, ' ')), cg2 = grpCompacto(lojaG);
+    // Planilha escreve o nome da rede na frente ("Delta Itu"); o Book costuma trazer só "ITU": compara também sem o nome da rede.
+    const rkc = grpCompacto(rk), cgS = rkc.length >= 3 && cg.startsWith(rkc) ? cg.slice(rkc.length) : '';
     if (cg.length >= 3) {
-      const cand = []; bookLojas.forEach(b => { if (b.rk !== rk) return; const cb = grpCompacto(b.nome); if (cb.includes(cg) || (cg2.length >= 3 && cb.includes(cg2))) cand.push(b); });
+      const tenta = [cg, cg2, cgS].filter(t => t.length >= 3), cand = [];
+      bookLojas.forEach(b => { if (b.rk !== rk) return; const cb = grpCompacto(b.nome); if (tenta.some(t => cb.includes(t))) cand.push(b); });
       if (cand.length === 1) return { key: cand[0].key, origem: 'auto' };
+      const igual = cand.filter(b => tenta.includes(grpCompacto(b.nome))); // vários parecidos: vale o de nome igual
+      if (igual.length === 1) return { key: igual[0].key, origem: 'auto' };
     }
     return { key: null, origem: '' };
   }
@@ -5570,7 +5585,7 @@
     const todos = promoItens(), mes = promoMesAtivo(), semanas = promoAjusta();
     let itens, rot, per;
     if (promoModo === 'semana') { itens = todos.filter(x => promoSegundaDe(x.data) === promoSemSel); rot = promoSemRot(promoSemSel); per = 'segunda ' + promoDataBR(promoSemSel) + ' a domingo ' + promoDataBR(promoSomaDias(promoSemSel, 6)); }
-    else if (promoModo === 'mes') { itens = todos.filter(x => x.data.slice(0, 7) === mes); rot = 'Mês ' + mes.slice(5) + '/' + mes.slice(0, 4); per = rot.toLowerCase(); }
+    else if (promoModo === 'mes') { itens = todos.filter(x => x.data.slice(0, 7) === mes); rot = 'Mês ' + promoMesRot(mes); per = rot.toLowerCase(); }
     else if (promoModo === 'dias') { itens = todos.filter(x => x.data >= promoDe && x.data <= promoAte); rot = promoDataBR(promoDe) + ' a ' + promoDataBR(promoAte); per = 'dias ' + rot; }
     else { itens = todos; rot = 'Acumulado'; per = 'acumulado de todas as semanas carregadas'; }
     const sem = {}; // semana + loja
@@ -5606,7 +5621,16 @@
     if (!promoDe || !promoAte) { promoDe = promoDe || ds[0] || ''; promoAte = promoAte || ds[ds.length - 1] || ''; }
     return sem;
   }
-  function promoMesAtivo() { return String((Estado.config && Estado.config.mesAtivo) || '').slice(0, 7); }
+  // Meses para escolher: os que têm dados + o mês de hoje (vira sozinho no dia 1º) + o mês ativo do sistema.
+  let promoMesSel = '';
+  const promoMesHoje = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+  function promoMeses() {
+    const set = new Set(promoItens().map(x => x.data).concat(degLista().map(r => r.data)).filter(Boolean).map(d => d.slice(0, 7)));
+    set.add(promoMesHoje()); const a = String((Estado.config && Estado.config.mesAtivo) || '').slice(0, 7); if (/^\d{4}-\d{2}$/.test(a)) set.add(a);
+    return [...set].sort().reverse();
+  }
+  const promoMesRot = m => ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][+m.slice(5, 7) - 1] + '/' + m.slice(0, 4);
+  function promoMesAtivo() { if (!promoMesSel || !promoMeses().includes(promoMesSel)) promoMesSel = promoMesHoje(); return promoMesSel; }
   function promoDataNoPeriodo(iso) {
     if (!iso) return false; promoAjusta();
     if (promoModo === 'semana') return promoSegundaDe(iso) === promoSemSel;
@@ -5617,7 +5641,7 @@
   function promoPerTxt() {
     promoAjusta(); const mes = promoMesAtivo();
     if (promoModo === 'semana') return promoSemSel && /^\d{4}/.test(promoSemSel) ? 'segunda ' + promoDataBR(promoSemSel) + ' a domingo ' + promoDataBR(promoSomaDias(promoSemSel, 6)) : 'semana';
-    if (promoModo === 'mes') return 'mês ' + mes.slice(5) + '/' + mes.slice(0, 4);
+    if (promoModo === 'mes') return 'mês ' + promoMesRot(mes);
     if (promoModo === 'dias') return 'dias ' + promoDataBR(promoDe) + ' a ' + promoDataBR(promoAte);
     return 'acumulado de todas as semanas carregadas';
   }
@@ -5625,14 +5649,15 @@
     const sem = promoAjusta(), mes = promoMesAtivo(), ctl = 'padding:8px 10px;border:1px solid #CCC;border-radius:6px;font-size:13px;text-transform:none;';
     const optM = (v, t) => `<option value="${v}" ${promoModo === v ? 'selected' : ''}>${t}</option>`;
     const manuais = promoBase().acoes.map(x => `<option value="${esc(x.id)}" ${x.id === promoSemSel ? 'selected' : ''}>${esc(x.nome || ('Ação ' + promoDataBR(x.ini)))}</option>`).join('');
-    return `<select id="${px}-modo" style="${ctl}font-weight:bold;">${optM('semana', 'Fim de semana')}${optM('mes', 'Mês ' + mes.slice(5) + '/' + mes.slice(0, 4))}${optM('acum', 'Acumulado')}${optM('dias', 'Dias selecionados')}</select>`
+    return `<select id="${px}-modo" style="${ctl}font-weight:bold;">${optM('semana', 'Fim de semana')}${optM('mes', 'Mês')}${optM('acum', 'Acumulado')}${optM('dias', 'Dias selecionados')}</select>`
+      + (promoModo === 'mes' ? `<select id="${px}-mes" style="${ctl}">${promoMeses().map(m => `<option value="${m}" ${m === mes ? 'selected' : ''}>${promoMesRot(m)}</option>`).join('')}</select>` : '')
       + (promoModo === 'semana' ? `<select id="${px}-sem" style="${ctl}">${sem.map(m => `<option value="${m}" ${m === promoSemSel ? 'selected' : ''}>${promoSemRot(m)}</option>`).join('')}${manuais}</select>` : '')
       + (promoModo === 'dias' ? `<label style="font-size:12px;">de <input type="date" id="${px}-de" value="${esc(promoDe)}" style="${ctl}"></label><label style="font-size:12px;">até <input type="date" id="${px}-ate" value="${esc(promoAte)}" style="${ctl}"></label>` : '');
   }
   function promoLimpaAbertos() { [...promoAbre].forEach(k => { if (k !== '__deg') promoAbre.delete(k); }); }
   function promoLigarControles(c, px, refaz) {
     const on = (s, fn) => { const e = c.querySelector('#' + px + '-' + s); if (e) e.onchange = fn; };
-    on('modo', function () { promoModo = this.value; promoLimpaAbertos(); refaz(); }); on('sem', function () { promoSemSel = this.value; promoLimpaAbertos(); refaz(); });
+    on('modo', function () { promoModo = this.value; promoLimpaAbertos(); refaz(); }); on('sem', function () { promoSemSel = this.value; promoLimpaAbertos(); refaz(); }); on('mes', function () { promoMesSel = this.value; promoLimpaAbertos(); refaz(); });
     on('de', function () { promoDe = this.value; refaz(); }); on('ate', function () { promoAte = this.value; refaz(); });
   }
   function promoHTML() {
