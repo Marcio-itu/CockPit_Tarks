@@ -4620,7 +4620,7 @@
   // DEGUSTAÇÕES — relatórios de ação da agência (PDF/Word) entram pelo Admin, viram linhas ligadas às redes/lojas dos Books,
   // acumulam mês a mês e aparecem num dashboard na aba Degustações, com exportação em Excel.
   // ═══════════════════════════════════════════════════
-  let degPend = [], degMsg = '', degAvisos = [];
+  let degPend = [], degMsg = '', degAvisos = [], degSemInfo = {};
   const DEG_MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   const DEG_DOW = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
@@ -4861,7 +4861,8 @@
     const lidos = (pronto || degParseTexto(txt, ano)), pend = lidos.filter(r => r.pendente);
     pend.forEach(r => degAvisos.push(file.name + ': ' + (r.lojaRel || 'ação') + (r.data ? ' (' + degDataBR(r.data).slice(0, 5) + ')' : '') + ' está com dados pendentes de envio e não foi incluída'));
     const sems = lidos.filter(r => r.semDeg), maxData = lidos.filter(r => !r.semDeg && r.data).map(r => r.data).sort().pop() || '';
-    if (sems.length && typeof promoGuardaSem === 'function') promoGuardaSem(sems.map(r => { const p = degAcharRede(r.lojaRel, pool); return { lojaRel: r.lojaRel, data: maxData || r.data, rede: p ? p.k : '', estIni: r.estIni, estFim: r.estFim, estAus: r.estAus, arquivo: file.name }; }));
+    if (sems.length && typeof promoGuardaSem === 'function') { const subst = promoGuardaSem(sems.map(r => { const p = degAcharRede(r.lojaRel, pool); return { lojaRel: r.lojaRel, data: maxData || r.data, rede: p ? p.k : '', estIni: r.estIni, estFim: r.estFim, estAus: r.estAus, arquivo: file.name }; }));
+      degSemInfo[file.name] = { n: sems.length, datas: Array.from(new Set(sems.map(r => maxData || r.data).filter(Boolean))).sort(), subst: Array.from(new Set(subst)) }; }
     return lidos.filter(r => !r.pendente && !r.semDeg).map((r, i) => {
       r.id = 'dg' + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 5); r.arquivo = file.name;
       degAplicaProduto(r, degAcharProduto(r.produtoRel)); const f = degFardosDe(r.qtd); r.fardos = f.v; r.fardosConv = f.conv;
@@ -4962,12 +4963,12 @@
     const refaz = () => degAdminCard(el);
     el.querySelector('#dg-arq').onchange = async ev => {
       const arqs = [...ev.target.files]; if (!arqs.length) return;
-      let lidos = 0, sem = []; degAvisos = [];
+      let lidos = 0, sem = [], notasSem = []; degAvisos = [];
       for (const f of arqs) {
         msg('Lendo ' + f.name + '…'); if (degLista().some(r => r.arquivo === f.name)) degAvisos.push(f.name + ' já tinha sido anexado antes (ações iguais serão atualizadas, não duplicadas)');
-        try { const r = await degLerArquivo(f); if (!r.length && !degAvisos.some(a => a.startsWith(f.name + ':'))) sem.push(f.name); r.forEach(x => { delete x.jaFardos; degConverteVendas(x); degPend.push(x); }); lidos += r.length; } catch (e) { sem.push(f.name + ' (' + (e.message || 'erro') + ')'); }
+        try { delete degSemInfo[f.name]; const r = await degLerArquivo(f), si = degSemInfo[f.name]; if (si && si.n) { const d0 = si.datas[0], seg = d0 ? promoSegundaDe(d0) : '', rot = seg ? ' (semana de ' + degDataBR(seg).slice(0, 5) + ' a ' + degDataBR(promoSomaDias(seg, 6)).slice(0, 5) + ')' : ''; notasSem.push(f.name + ': ' + si.n + ' loja(s) com estoque e sem degustação, já salvas em Ações promocionais, com a data ' + si.datas.map(x => degDataBR(x).slice(0, 5)).join(', ') + rot + (si.subst.length ? '. Atenção: já havia estoque dessas lojas nesta mesma semana, vindo de ' + si.subst.join(', ') + ', e foi substituído' : '') + '. Se a planilha é de outra semana, corrija a coluna de data e suba de novo'); } if (!r.length && !(si && si.n) && !degAvisos.some(a => a.startsWith(f.name + ':'))) sem.push(f.name); r.forEach(x => { delete x.jaFardos; degConverteVendas(x); degPend.push(x); }); lidos += r.length; } catch (e) { sem.push(f.name + ' (' + (e.message || 'erro') + ')'); }
       }
-      degMsg = lidos + ' relatório(s) lido(s)' + (degAvisos.length ? '. Atenção: ' + degAvisos.join('; ') : '') + (sem.length ? '. Sem relatório reconhecido em: ' + sem.join(', ') : '') + '. Confira abaixo e salve.';
+      degMsg = (lidos || !notasSem.length ? lidos + ' relatório(s) lido(s)' : 'Nenhuma degustação nova') + (degAvisos.length ? '. Atenção: ' + degAvisos.join('; ') : '') + (sem.length ? '. Sem relatório reconhecido em: ' + sem.join(', ') : '') + (notasSem.length ? '. ' + notasSem.join('. ') : '') + (lidos ? '. Confira abaixo e salve.' : '.');
       refaz();
     };
     el.querySelector('#dg-novo').onclick = () => { degPend.push({ id: 'dg' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), data: '', duvidaData: '', dataOk: true, lojaRel: '', rede: '', redeNome: '', loja: '', produto: '', produtoRel: '', prodCod: '', linhas: [], linha: '', promotora: '', qtd: '', fardos: null, abord: null, aceit: null, packs: null, avul: null, aprox: {}, vendasBaseUn: null, feedback: '', arquivo: 'manual' }); refaz(); };
@@ -5503,12 +5504,14 @@
   function promoGuardaSem(lista) {
     const P = promoBase(); P.semDeg = P.semDeg || [];
     const arqs = new Set(lista.map(x => x.arquivo).filter(Boolean)); P.semDeg = P.semDeg.filter(y => !arqs.has(y.arquivo)); // recarregar o mesmo arquivo substitui o que veio dele antes
+    const subst = [];
     lista.forEach(x => {
       const k = promoNorm(x.lojaRel), i = P.semDeg.findIndex(y => promoNorm(y.lojaRel) === k && promoSegunda(y.data) === promoSegunda(x.data));
       const n = Object.assign({ id: 'sd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5) }, x);
-      if (i >= 0) { n.id = P.semDeg[i].id; P.semDeg[i] = n; } else P.semDeg.push(n);
+      if (i >= 0) { if (P.semDeg[i].arquivo && P.semDeg[i].arquivo !== x.arquivo) subst.push(P.semDeg[i].arquivo); n.id = P.semDeg[i].id; P.semDeg[i] = n; } else P.semDeg.push(n);
     });
     if (typeof salvarEstado === 'function') try { salvarEstado(); } catch (e) { /* ignora */ }
+    return subst;
   }
   function promoSegunda(iso) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return '';
@@ -5594,10 +5597,12 @@
   }
   function promoSemanas(itens) { return [...new Set(itens.map(x => promoSegundaDe(x.data)))].sort().reverse(); }
   // "Fim de semana N": o sábado da semana é o N-ésimo sábado do seu mês (mês entre parênteses quando não é o mês ativo).
-  const promoSemRot = m => {
+  const promoSemRot = (m, comMes) => {
     const sab = promoSomaDias(m, 5), n = Math.ceil(+sab.slice(8, 10) / 7), MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-    return 'Fim de semana ' + n + (sab.slice(0, 7) === promoMesAtivo() ? '' : ' (' + MES[+sab.slice(5, 7) - 1] + ')');
+    return 'Fim de semana ' + n + (comMes ? ' · ' + MES[+sab.slice(5, 7) - 1] + '/' + sab.slice(0, 4) : '');
   };
+  // Mês a que a semana pertence (o do sábado, como na numeração "Fim de semana N").
+  const promoSemMes = m => /^\d{4}-\d{2}-\d{2}$/.test(m || '') ? promoSomaDias(m, 5).slice(0, 7) : '';
   // Monta as linhas loja a loja da visão escolhida (o estoque é fechado por semana; períodos maiores somam as semanas confirmadas de cada loja).
   // Chave para reconhecer a mesma loja escrita de formas diferentes ("G2 Atacado de Bebidas – Santo André/SP" = "G2 Bebidas – Santo André/SP"); números (Loja 1 × Loja 3) continuam diferenciando.
   const PROMO_STOP = new Set(['DE', 'DA', 'DO', 'DAS', 'DOS', 'E', 'ATACADO', 'ATACADISTA', 'BEBIDAS', 'BEBIDA', 'DISTRIBUIDORA', 'COMERCIO', 'SUPERMERCADO', 'SUPERMERCADOS', 'SP', 'LTDA']);
@@ -5605,7 +5610,7 @@
   function promoVisao() {
     const todos = promoItens(), mes = promoMesAtivo(), semanas = promoAjusta();
     let itens, rot, per;
-    if (promoModo === 'semana') { itens = todos.filter(x => promoSegundaDe(x.data) === promoSemSel); rot = promoSemRot(promoSemSel); per = 'segunda ' + promoDataBR(promoSemSel) + ' a domingo ' + promoDataBR(promoSomaDias(promoSemSel, 6)); }
+    if (promoModo === 'semana') { itens = todos.filter(x => promoSegundaDe(x.data) === promoSemSel); rot = promoSemRot(promoSemSel, true); per = promoSemRot(promoSemSel, true) + ' · segunda ' + promoDataBR(promoSemSel) + ' a domingo ' + promoDataBR(promoSomaDias(promoSemSel, 6)); }
     else if (promoModo === 'mes') { itens = todos.filter(x => x.data.slice(0, 7) === mes); rot = 'Mês ' + promoMesRot(mes); per = rot.toLowerCase(); }
     else if (promoModo === 'dias') { itens = todos.filter(x => x.data >= promoDe && x.data <= promoAte); rot = promoDataBR(promoDe) + ' a ' + promoDataBR(promoAte); per = 'dias ' + rot; }
     else { itens = todos; rot = 'Acumulado'; per = 'acumulado de todas as semanas carregadas'; }
@@ -5661,7 +5666,7 @@
   }
   function promoPerTxt() {
     promoAjusta(); const mes = promoMesAtivo();
-    if (promoModo === 'semana') return promoSemSel && /^\d{4}/.test(promoSemSel) ? 'segunda ' + promoDataBR(promoSemSel) + ' a domingo ' + promoDataBR(promoSomaDias(promoSemSel, 6)) : 'semana';
+    if (promoModo === 'semana') return promoSemSel && /^\d{4}/.test(promoSemSel) ? promoSemRot(promoSemSel, true) + ' · segunda ' + promoDataBR(promoSemSel) + ' a domingo ' + promoDataBR(promoSomaDias(promoSemSel, 6)) : 'semana';
     if (promoModo === 'mes') return 'mês ' + promoMesRot(mes);
     if (promoModo === 'dias') return 'dias ' + promoDataBR(promoDe) + ' a ' + promoDataBR(promoAte);
     return 'acumulado de todas as semanas carregadas';
@@ -5669,16 +5674,17 @@
   function promoControles(px) {
     const sem = promoAjusta(), mes = promoMesAtivo(), ctl = 'padding:8px 10px;border:1px solid #CCC;border-radius:6px;font-size:13px;text-transform:none;';
     const optM = (v, t) => `<option value="${v}" ${promoModo === v ? 'selected' : ''}>${t}</option>`;
+    const smeses = Array.from(new Set(sem.map(promoSemMes))).sort().reverse(), smes = promoSemMes(promoSemSel) || smeses[0] || mes;
     const manuais = promoBase().acoes.map(x => `<option value="${esc(x.id)}" ${x.id === promoSemSel ? 'selected' : ''}>${esc(x.nome || ('Ação ' + promoDataBR(x.ini)))}</option>`).join('');
     return `<select id="${px}-modo" style="${ctl}font-weight:bold;">${optM('semana', 'Fim de semana')}${optM('mes', 'Mês')}${optM('acum', 'Acumulado')}${optM('dias', 'Dias selecionados')}</select>`
       + (promoModo === 'mes' ? `<select id="${px}-mes" style="${ctl}">${promoMeses().map(m => `<option value="${m}" ${m === mes ? 'selected' : ''}>${promoMesRot(m)}</option>`).join('')}</select>` : '')
-      + (promoModo === 'semana' ? `<select id="${px}-sem" style="${ctl}">${sem.map(m => `<option value="${m}" ${m === promoSemSel ? 'selected' : ''}>${promoSemRot(m)}</option>`).join('')}${manuais}</select>` : '')
+      + (promoModo === 'semana' ? `<select id="${px}-smes" style="${ctl}">${smeses.map(m => `<option value="${m}" ${m === smes ? 'selected' : ''}>${promoMesRot(m)}</option>`).join('')}</select><select id="${px}-sem" style="${ctl}">${sem.filter(m => promoSemMes(m) === smes).map(m => `<option value="${m}" ${m === promoSemSel ? 'selected' : ''}>${promoSemRot(m)}</option>`).join('')}${manuais}</select>` : '')
       + (promoModo === 'dias' ? `<label style="font-size:12px;">de <input type="date" id="${px}-de" value="${esc(promoDe)}" style="${ctl}"></label><label style="font-size:12px;">até <input type="date" id="${px}-ate" value="${esc(promoAte)}" style="${ctl}"></label>` : '');
   }
   function promoLimpaAbertos() { [...promoAbre].forEach(k => { if (k !== '__deg') promoAbre.delete(k); }); }
   function promoLigarControles(c, px, refaz) {
     const on = (s, fn) => { const e = c.querySelector('#' + px + '-' + s); if (e) e.onchange = fn; };
-    on('modo', function () { promoModo = this.value; promoLimpaAbertos(); refaz(); }); on('sem', function () { promoSemSel = this.value; promoLimpaAbertos(); refaz(); }); on('mes', function () { promoMesSel = this.value; promoLimpaAbertos(); refaz(); });
+    on('modo', function () { promoModo = this.value; promoLimpaAbertos(); refaz(); }); on('sem', function () { promoSemSel = this.value; promoLimpaAbertos(); refaz(); }); on('smes', function () { const ws = promoSemanasTodas().filter(m => promoSemMes(m) === this.value).sort(); if (ws.length) promoSemSel = ws[ws.length - 1]; promoLimpaAbertos(); refaz(); }); on('mes', function () { promoMesSel = this.value; promoLimpaAbertos(); refaz(); });
     on('de', function () { promoDe = this.value; refaz(); }); on('ate', function () { promoAte = this.value; refaz(); });
   }
   function promoHTML() {
