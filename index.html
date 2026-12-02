@@ -5611,7 +5611,7 @@
   function promoVisao() {
     const todos = promoItens(), mes = promoMesAtivo(), semanas = promoAjusta();
     let itens, rot, per;
-    if (promoModo === 'semana') { itens = todos.filter(x => promoSegundaDe(x.data) === promoSemSel); rot = promoSemRot(promoSemSel, true); per = promoSemRot(promoSemSel, true) + ' · segunda ' + promoDataBR(promoSemSel) + ' a domingo ' + promoDataBR(promoSomaDias(promoSemSel, 6)); }
+    if (promoModo === 'semana') { itens = todos.filter(x => promoSegundaDe(x.data) === promoSemSel); rot = /^\d{4}-/.test(promoSemSel || '') ? promoSemRot(promoSemSel, true) : 'Sem semana'; per = /^\d{4}-/.test(promoSemSel || '') ? promoSemRot(promoSemSel, true) + ' · segunda ' + promoDataBR(promoSemSel) + ' a domingo ' + promoDataBR(promoSomaDias(promoSemSel, 6)) : 'nenhuma semana com dados em ' + promoMesRot(mes); }
     else if (promoModo === 'mes') { itens = todos.filter(x => x.data.slice(0, 7) === mes); rot = 'Mês ' + promoMesRot(mes); per = rot.toLowerCase(); }
     else if (promoModo === 'dias') { itens = todos.filter(x => x.data >= promoDe && x.data <= promoAte); rot = promoDataBR(promoDe) + ' a ' + promoDataBR(promoAte); per = 'dias ' + rot; }
     else { itens = todos; rot = 'Acumulado'; per = 'acumulado de todas as semanas carregadas'; }
@@ -5651,7 +5651,11 @@
   function promoSemanasTodas() { return [...new Set(promoItens().map(x => x.data).concat(degLista().map(r => r.data)).filter(Boolean).map(promoSegundaDe))].sort().reverse(); }
   function promoAjusta() {
     const sem = promoSemanasTodas(), ds = promoItens().map(x => x.data).concat(degLista().map(r => r.data)).filter(Boolean).sort();
-    if (promoModo === 'semana' && !sem.includes(promoSemSel)) promoSemSel = (promoBase().acoes.some(a => a.id === promoSemSel) ? promoSemSel : sem[0]) || '';
+    if (promoModo === 'semana' && !sem.includes(promoSemSel) && !promoBase().acoes.some(a => a.id === promoSemSel)) promoSemSel = sem[0] || '';
+    if (promoModo === 'semana' && sem.includes(promoSemSel)) { // a semana tem que ser do mês escolhido (o mesmo do topo)
+      const mm = promoMesAtivo();
+      if (promoSemMes(promoSemSel) !== mm) { const ws = sem.filter(m => promoSemMes(m) === mm).sort(); promoSemSel = ws.length ? ws[ws.length - 1] : ''; }
+    }
     if (!promoDe || !promoAte) { promoDe = promoDe || ds[0] || ''; promoAte = promoAte || ds[ds.length - 1] || ''; }
     return sem;
   }
@@ -5688,7 +5692,7 @@
   function promoControles(px) {
     const sem = promoAjusta(), mes = promoMesAtivo(), ctl = 'padding:8px 10px;border:1px solid #CCC;border-radius:6px;font-size:13px;text-transform:none;';
     const optM = (v, t) => `<option value="${v}" ${promoModo === v ? 'selected' : ''}>${t}</option>`;
-    const smeses = Array.from(new Set(sem.map(promoSemMes))).sort().reverse(), smes = promoSemMes(promoSemSel) || smeses[0] || mes;
+    const smeses = promoMeses(), smes = mes;
     const manuais = promoBase().acoes.map(x => `<option value="${esc(x.id)}" ${x.id === promoSemSel ? 'selected' : ''}>${esc(x.nome || ('Ação ' + promoDataBR(x.ini)))}</option>`).join('');
     return `<select id="${px}-modo" style="${ctl}font-weight:bold;">${optM('semana', 'Fim de semana')}${optM('mes', 'Mês')}${optM('acum', 'Acumulado')}${optM('dias', 'Dias selecionados')}</select>`
       + (promoModo === 'mes' ? `<select id="${px}-mes" style="${ctl}">${promoMeses().map(m => `<option value="${m}" ${m === mes ? 'selected' : ''}>${promoMesRot(m)}</option>`).join('')}</select>` : '')
@@ -5705,7 +5709,7 @@
   }
   function promoLigarControles(c, px, refaz) {
     const on = (s, fn) => { const e = c.querySelector('#' + px + '-' + s); if (e) e.onchange = fn; };
-    on('modo', function () { promoModo = this.value; promoLimpaAbertos(); refaz(); }); on('sem', function () { promoSemSel = this.value; promoLimpaAbertos(); refaz(); }); on('smes', function () { const ws = promoSemanasTodas().filter(m => promoSemMes(m) === this.value).sort(); if (ws.length) promoSemSel = ws[ws.length - 1]; promoSincTop(this.value); promoLimpaAbertos(); refaz(); }); on('mes', function () { promoMesSel = this.value; promoSincTop(this.value); promoLimpaAbertos(); refaz(); });
+    on('modo', function () { promoModo = this.value; promoLimpaAbertos(); refaz(); }); on('sem', function () { promoSemSel = this.value; promoLimpaAbertos(); refaz(); }); on('smes', function () { promoMesSel = this.value; const ws = promoSemanasTodas().filter(m => promoSemMes(m) === this.value).sort(); promoSemSel = ws.length ? ws[ws.length - 1] : ''; promoSincTop(this.value); promoLimpaAbertos(); refaz(); }); on('mes', function () { promoMesSel = this.value; promoSincTop(this.value); promoLimpaAbertos(); refaz(); });
     on('de', function () { promoDe = this.value; refaz(); }); on('ate', function () { promoAte = this.value; refaz(); });
   }
   function promoHTML() {
@@ -6187,8 +6191,22 @@
     return !!m && ((m.fechamento || []).length || (m.lojas || []).length || (m.relatorioTempo || []).length || (m.fotos || []).length);
   }
   function mesLiberadoParaImportar(m) { return !!m && (temDadosNoMes(m) || m.mesConfirmado === true); }
+  // Virou o mês no calendário: o sistema passa sozinho para o mês novo (uma vez por mês; depois você escolhe o que quiser ver).
+  function mesAutoAvanca() {
+    const hoje = mesAtualLocal();
+    if (Estado.config.mesHojeVisto === hoje) return false;
+    Estado.config.mesHojeVisto = hoje;
+    if (hoje > String(Estado.config.mesAtivo || '')) { const m = garantirMes(hoje); if (m) m.mesConfirmado = true; Estado.config.mesAtivo = hoje; }
+    if (typeof salvarEstado === 'function') salvarEstado();
+    return true;
+  }
+  setInterval(() => { // com a página aberta, troca à meia-noite da virada do mês
+    if (typeof Modo !== 'undefined' && Modo === 'publicado') return;
+    if (mesAutoAvanca()) { atualizarBarraMes(); const b = document.querySelector('nav button.ativo'); if (b) b.click(); }
+  }, 30000);
   function escolherMesInicial() {
     delete Estado.config.janelaSuspeitaMin;
+    if (typeof Modo === 'undefined' || Modo !== 'publicado') mesAutoAvanca();
     Object.values(Estado.meses || {}).forEach(m => { if (m) m.periodoAuditado = null; }); // todo mês é auditado de 1 a 31
     if (!Estado.config.maxVisitasDia) Estado.config.maxVisitasDia = 7;
     const ativo = Estado.config.mesAtivo, ms = Estado.meses || {};
