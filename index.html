@@ -6376,7 +6376,7 @@
       : Object.keys(Estado.meses || {}).filter(k => temDadosNoMes(Estado.meses[k]));
     const ativo = Estado.config.mesAtivo;
     if (!/^\d{4}-\d{2}$/.test(ativo || '')) { el.style.display = 'none'; return; }
-    const ref = disp.concat(ativo).sort().pop(); // mês mais recente com dados (ou o ativo)
+    const ref = disp.concat(ativo, Modo === 'publicado' ? [] : [mesAtualLocal()]).sort().pop(); // mês mais recente: com dados, o ativo ou o mês do calendário (assim o mês corrente nunca some da barra)
     const sub = (am, n) => { let [a, m] = am.split('-').map(Number); m -= n; while (m < 1) { m += 12; a--; } return a + '-' + String(m).padStart(2, '0'); };
     const lista = [sub(ref, 2), sub(ref, 1), ref];
     if (!lista.includes(ativo)) lista.unshift(ativo);
@@ -6388,11 +6388,12 @@
       const rot = nome.charAt(0).toUpperCase() + nome.slice(1);
       const anoTxt = (am === ativo || ano !== anoRef) ? `<span class="ano">${ano}</span>` : '';
       if (am === ativo) return `<button type="button" class="mes-atual" aria-current="true">${esc(rot)}${anoTxt}</button>`;
-      const ok = disp.includes(am);
+      const ok = disp.includes(am) || (Modo !== 'publicado' && (am === mesAtualLocal() || (typeof promoMeses === 'function' && promoMeses().includes(am))));
       return `<button type="button" data-mes="${am}" ${ok ? '' : 'disabled title="Sem dados neste mês"'}>${esc(rot)}${anoTxt}</button>`;
     }).join('');
     el.querySelectorAll('button[data-mes]').forEach(b => b.addEventListener('click', () => {
       if (Modo === 'publicado') { entrarModoPublicado(b.dataset.mes); return; }
+      if (!temDadosNoMes(Estado.meses[b.dataset.mes])) { const mm = garantirMes(b.dataset.mes) || Estado.meses[b.dataset.mes]; if (mm) mm.mesConfirmado = true; } // mês corrente ainda sem Books
       Estado.config.mesAtivo = b.dataset.mes; salvarEstado();
       auditoriaDrillState = { rede: null, loja: null };
       const ativoBtn = document.querySelector('nav button.ativo') || document.querySelector('nav button[data-tela="dashboard"]');
