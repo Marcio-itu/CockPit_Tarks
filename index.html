@@ -5625,19 +5625,26 @@
       if (x.deg) l.degs.push(x.deg);
     });
     const porLoja = {};
-    Object.values(sem).forEach(w => {
+    Object.values(sem).sort((a, b) => a.wk.localeCompare(b.wk)).forEach(w => {
       const k = promoChaveLoja(w.nome), l = porLoja[k] = porLoja[k] || { cod: 'L:' + k, nome: w.nome, rede: w.rede, redeNome: w.redeNome, lojaSis: w.lojaSis, ini: 0, fim: 0, v: 0, aus: false, nok: 0, nest: 0, ndir: 0, nver: 0, nconf: 0, degs: [] };
       l.degs = l.degs.concat(w.degs); if (w.aus) l.aus = true;
       // Sem estoque inicial na semana (coluna K vazia) mas com quantidade na L: a L é a quantidade vendida em fardos e os dias da mesma loja são somados.
-      if (w.ini == null && (w.somaDeg != null || w.soma != null)) { l.nok++; l.ndir++; l.v += w.somaDeg != null ? w.somaDeg : w.soma; } else if (w.ini == null || w.fim == null) l.nver++; else if (w.ini - w.fim < 0) l.nconf++; else { l.nok++; l.nest++; l.ini += w.ini; l.fim += w.fim; l.v += w.ini - w.fim; }
+      if (w.ini == null && (w.somaDeg != null || w.soma != null)) { l.nok++; l.ndir++; l.v += w.somaDeg != null ? w.somaDeg : w.soma; } else if (w.ini == null || w.fim == null) l.nver++; else if (w.ini - w.fim < 0) l.nconf++; else if (l.cur && l.cur.ini === w.ini) { l.fim += w.fim - l.cur.fim; l.v += l.cur.fim - w.fim; l.cur.fim = w.fim; l.cont = true; } // mesma campanha, parcial mais recente (mesmo estoque inicial): vale o último saldo, não soma de novo
+      else { l.nok++; l.nest++; l.ini += w.ini; l.fim += w.fim; l.v += w.ini - w.fim; l.cur = { ini: w.ini, fim: w.fim }; }
     });
     let L = Object.values(porLoja).map(l => Object.assign(l, { st: l.nok ? 'ok' : (l.nconf ? 'conf' : 'ver'), ini: l.nest ? l.ini : null, fim: l.nest ? l.fim : null, v: l.nok ? l.v : null, direto: l.ndir > 0 && !l.nest }));
     const rnd = n => n == null ? null : Math.round(n / PROMO_FARDO) * PROMO_FARDO; // fardo sempre inteiro (arredonda por loja; os totais somam o que aparece)
     L.forEach(l => { l.ini = rnd(l.ini); l.fim = rnd(l.fim); l.v = rnd(l.v); });
+    let evo = null;
+    if (promoModo === 'semana' && /^\d{4}-/.test(promoSemSel || '')) { // mesma campanha da semana anterior (estoque inicial repetido): mostra a evolução
+      const ant = {}; todos.forEach(x => { const wk = promoSegundaDe(x.data); if (wk < promoSemSel && x.estIni != null && x.estFim != null) { const k = promoChaveLoja(x.lojaRel); if (!ant[k] || wk > ant[k].wk) ant[k] = { wk, ini: x.estIni, fim: x.estFim }; else if (wk === ant[k].wk && x.estFim < ant[k].fim) ant[k].fim = x.estFim; } });
+      const cs = L.filter(l => l.nest && ant[promoChaveLoja(l.nome)] && Math.abs(ant[promoChaveLoja(l.nome)].ini - (l.ini == null ? NaN : l.ini)) < 1e-6).map(l => ({ l, a: ant[promoChaveLoja(l.nome)] }));
+      if (cs.length) { const sm = f => cs.reduce((n, x) => n + f(x), 0), F = n => Math.round(n / PROMO_FARDO); evo = { n: cs.length, acum: F(sm(x => x.l.v)), antes: F(sm(x => x.a.ini - x.a.fim)), nesta: F(sm(x => x.a.fim - x.l.fim)), desde: Object.values(ant).map(a => a.wk).sort()[0] }; }
+    }
     if (promoModo === 'semana') { const man = promoBase().acoes.find(a => a.id === promoSemSel); if (man) L = L.concat(promoLinhasCod(man)); }
     const b = promoNorm(promoBusca); if (b) L = L.filter(l => promoNorm(l.nome + ' ' + (l.redeNome || '') + ' ' + (l.lojaSis || '')).includes(b));
     L.sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR', { numeric: true }));
-    return { L, rot, per, semanas, mes, parcial: L.filter(l => l.st === 'ok' && (l.nver || l.nconf)).length, semRede: L.filter(l => !l.rede).length, vazio: !todos.length && !promoBase().acoes.length };
+    return { L, evo, rot, per, semanas, mes, parcial: L.filter(l => l.st === 'ok' && (l.nver || l.nconf)).length, semRede: L.filter(l => !l.rede).length, vazio: !todos.length && !promoBase().acoes.length };
   }
 
   // Controles de período compartilhados pelas duas áreas (ações promocionais e detalhe das degustações)
@@ -5657,7 +5664,13 @@
     return [...set].sort().reverse();
   }
   const promoMesRot = m => ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][+m.slice(5, 7) - 1] + '/' + m.slice(0, 4);
-  function promoMesAtivo() { if (!promoMesSel || !promoMeses().includes(promoMesSel)) promoMesSel = promoMesHoje(); return promoMesSel; }
+  // O mês do painel acompanha a barra de meses do topo: quando o mês do topo muda, o painel muda junto (e ainda dá para trocar só no painel).
+  let promoMesVisto = '';
+  function promoMesAtivo() {
+    const top = String((Estado.config && Estado.config.mesAtivo) || '').slice(0, 7);
+    if (top !== promoMesVisto) { promoMesVisto = top; if (/^\d{4}-\d{2}$/.test(top)) promoMesSel = top; }
+    if (!promoMesSel || !promoMeses().includes(promoMesSel)) promoMesSel = promoMesHoje(); return promoMesSel;
+  }
   function promoDataNoPeriodo(iso) {
     if (!iso) return false; promoAjusta();
     if (promoModo === 'semana') return promoSegundaDe(iso) === promoSemSel;
@@ -5720,7 +5733,7 @@
     const avisos = [T.ver ? `${T.ver} loja(s) em verificação (sem estoque final), fora dos totais` : '', T.conf ? `${T.conf} loja(s) com estoque final maior que o inicial (reposição?), fora dos totais` : '', V.parcial ? `${V.parcial} loja(s) com semana(s) sem estoque completo, que ficaram fora da soma` : '', V.semRede ? `${V.semRede} loja(s) sem rede encontrada no sistema (cadastre a rede ou ajuste o nome e recarregue a planilha)` : ''].filter(Boolean).join(' · ');
     return `<div class="card"><h2>Ações promocionais</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">${seletor}<button type="button" id="promo-xlsx" style="padding:9px 14px;border-radius:6px;border:none;background:#1E7B4A;color:#fff;font-weight:bold;cursor:pointer;">⬇ Baixar Excel</button></div>
-      <p style="font-size:12px;color:var(--cor-texto-secundario);margin-top:8px;text-transform:none;">Período: <strong>${esc(V.per)}</strong>${promoBusca ? ' · filtro: <strong>' + esc(promoBusca) + '</strong>' : ''}. Vendido = estoque inicial − final, fechado por semana. Fardo = 12 unidades.</p>
+      <p style="font-size:12px;color:var(--cor-texto-secundario);margin-top:8px;text-transform:none;">Período: <strong>${esc(V.per)}</strong>${promoBusca ? ' · filtro: <strong>' + esc(promoBusca) + '</strong>' : ''}. Vendido = estoque inicial − final, fechado por semana. Fardo = 12 unidades.</p>${V.evo ? `<p style="font-size:12px;color:#1F6F4A;margin-top:4px;text-transform:none;">↗ Mesma campanha da semana anterior em <strong>${V.evo.n} loja(s)</strong> (estoque inicial repetido): acumulado de <strong>${V.evo.acum} fardos</strong>, sendo ${V.evo.antes} até a semana anterior e <strong>${V.evo.nesta} nesta semana</strong>.</p>` : ''}
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">${cx('Estoque inicial', promoPF(T.ini) || '0', 'fardos · ' + (T.n - T.nAus) + ' loja(s)', '#2980B9')}${cx('Estoque final', promoPF(T.fim) || '0', 'fardos', '#8E44AD')}${cx('Vendido', promoPF(T.v) || '0', 'fardos no período', '#1E7B4A')}</div>
       ${avisos ? `<p style="font-size:12px;color:#B9770E;margin-top:8px;text-transform:none;">${esc(avisos)}.</p>` : ''}${cmp}</div>
       <div class="card"><h2>Com estoque inicial e final</h2>${L1.length ? '' : '<p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;">Nenhuma loja com estoque inicial e final neste período.</p>'}<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#F8F9FA;font-size:11px;text-transform:uppercase;"><th style="${th}text-align:left;">Loja</th><th style="${th}text-align:center;" title="Verde = houve degustação nesta loja. Clique para ver.">Lojas com degustação</th><th style="${th}">Estoque inicial (fardos)</th><th style="${th}">Estoque final (fardos)</th><th style="${th}">Vendido (fardos)</th></tr></thead><tbody>${lin}<tr style="background:#F8F9FA;font-weight:bold;"><td style="${td}text-align:left;">Total (lojas confirmadas)</td><td style="${td}"></td><td style="${td}">${promoPF(T.ini)}</td><td style="${td}">${promoPF(T.fim)}</td><td style="${td}font-size:16px;">${promoPF(T.v)}</td></tr></tbody></table></div></div>${bloco2}`;
