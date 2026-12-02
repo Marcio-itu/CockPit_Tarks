@@ -5696,9 +5696,16 @@
       + (promoModo === 'dias' ? `<label style="font-size:12px;">de <input type="date" id="${px}-de" value="${esc(promoDe)}" style="${ctl}"></label><label style="font-size:12px;">até <input type="date" id="${px}-ate" value="${esc(promoAte)}" style="${ctl}"></label>` : '');
   }
   function promoLimpaAbertos() { [...promoAbre].forEach(k => { if (k !== '__deg') promoAbre.delete(k); }); }
+  // Escolher o mês no painel também troca o mês da barra do topo, para os dois mostrarem o mesmo mês.
+  function promoSincTop(m) {
+    if (!/^\d{4}-\d{2}$/.test(m || '') || m === Estado.config.mesAtivo) return;
+    const mm = garantirMes(m) || Estado.meses[m]; if (mm) mm.mesConfirmado = true;
+    Estado.config.mesAtivo = m; promoMesVisto = m; if (typeof salvarEstado === 'function') salvarEstado();
+    if (typeof atualizarBarraMes === 'function') atualizarBarraMes();
+  }
   function promoLigarControles(c, px, refaz) {
     const on = (s, fn) => { const e = c.querySelector('#' + px + '-' + s); if (e) e.onchange = fn; };
-    on('modo', function () { promoModo = this.value; promoLimpaAbertos(); refaz(); }); on('sem', function () { promoSemSel = this.value; promoLimpaAbertos(); refaz(); }); on('smes', function () { const ws = promoSemanasTodas().filter(m => promoSemMes(m) === this.value).sort(); if (ws.length) promoSemSel = ws[ws.length - 1]; promoLimpaAbertos(); refaz(); }); on('mes', function () { promoMesSel = this.value; promoLimpaAbertos(); refaz(); });
+    on('modo', function () { promoModo = this.value; promoLimpaAbertos(); refaz(); }); on('sem', function () { promoSemSel = this.value; promoLimpaAbertos(); refaz(); }); on('smes', function () { const ws = promoSemanasTodas().filter(m => promoSemMes(m) === this.value).sort(); if (ws.length) promoSemSel = ws[ws.length - 1]; promoSincTop(this.value); promoLimpaAbertos(); refaz(); }); on('mes', function () { promoMesSel = this.value; promoSincTop(this.value); promoLimpaAbertos(); refaz(); });
     on('de', function () { promoDe = this.value; refaz(); }); on('ate', function () { promoAte = this.value; refaz(); });
   }
   function promoHTML() {
