@@ -5471,7 +5471,11 @@
   let promoSel = '', promoAbre = new Set(), promoMsg = '';
   function promoBase() { if (!Estado.promo || !Array.isArray(Estado.promo.acoes)) Estado.promo = { acoes: [], mapa: {} }; if (!Estado.promo.mapa) Estado.promo.mapa = {}; return Estado.promo; }
   // Unidades por fardo (tabela de SKUs da JR Tarchiani): 2 L, 1,5 L e lata = 6; demais embalagens = 12. Sem tamanho no nome do produto, vale 12.
-  function promoUnF(r) { const t = String((r && (r.produto || r.produtoRel)) || '').toLowerCase(); return /\b2\s*(?:l|lt|litros?)\b|\b1[.,]5\s*(?:l|lt|litros?)\b|\blatas?\b|fardo\s*de\s*6\b/.test(t) ? 6 : 12; }
+  function promoUnF(r) { const t = String((r && (r.produto || r.produtoRel)) || '').toLowerCase(), tr = String((r && r.produtoRel) || '').toLowerCase(), tn = (t + ' ' + tr).normalize('NFD').replace(/[̀-ͯ]/g, '');
+    // Linha Tubaína (tradicional, Zero, Sabores, ou relatório com vários sabores): sempre fardo de 6, salvo 200 ml / 550 ml (fardo de 12 no cadastro)
+    if (/tubaina|sabores|macao|maca\b|abacaxi|limao|guarana/.test(tn) && !/tarks\s*beer|cerveja|frutarks|suco/.test(tn)) return /\b(?:200|550)\s*ml\b/.test(tn) ? 12 : 6;
+    if (/tarks\s*beer|cerveja/.test(tn)) return 12;
+    return /\b2\s*(?:l|lt|litros?)\b|\b1[.,]5\s*(?:l|lt|litros?)\b|\blatas?\b|fardo\s*de\s*6\b/.test(tn) ? 6 : 12; }
   const promoFmt = n => n == null || !isFinite(n) ? '' : n.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
   const promoPF = n => n == null || !isFinite(n) ? '' : (n / PROMO_FARDO).toLocaleString('pt-BR', { maximumFractionDigits: 0 });
   const promoUN = n => n == null || !isFinite(n) ? '' : Math.round(n).toLocaleString('pt-BR');
