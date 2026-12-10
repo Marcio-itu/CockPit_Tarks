@@ -3992,24 +3992,30 @@
     const T = D.T, b = 'padding:11px 16px;border-radius:6px;border:none;font-weight:bold;cursor:pointer;margin-right:8px;';
     card.innerHTML = `<h2>Book de contestação do Fechamento</h2>
       <p style="font-size:13px;line-height:1.5;text-transform:none;">Confronta o que a Pacto cobra no Fechamento (colunas H e J) com o que o cockpit comprova (<strong>Mob2con por foto + WhatsApp</strong>, o mesmo número do Dashboard). Destaca as redes com <strong>mais visitas cobradas do que comprovadas</strong> e as linhas com <strong>mais visitas do que o programado</strong>.</p>
-      <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin:12px 0;text-transform:none;"><span>Cobradas: <strong>${nfBR(T.cob)}</strong> (${moedaBR(T.val)})</span><span>Mob2con: <strong>${nfBR(T.foto)}</strong></span><span>WhatsApp: <strong>${nfBR(T.wa)}</strong></span><span style="color:#C0392B;">Sem comprovação: <strong>${nfBR(Math.max(0, T.cob - T.soma))} visitas · ${moedaBR(T.contestar)}</strong></span><span style="color:#C0392B;">Cobradas acima do programado: <strong>${nfBR(T.acima)} visitas</strong></span></div>
-      <p style="font-size:12px;color:#B9770E;text-transform:none;">Só vale como contestação final com todos os Books do mês importados. As visitas do WhatsApp aparecem separadas porque ainda estão "a confirmar".</p>
+      <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin:12px 0;text-transform:none;"><span>Cobradas: <strong>${nfBR(T.cob)}</strong> (${moedaBR(T.val)})</span><span>Mob2con: <strong>${nfBR(T.foto)}</strong></span><span>WhatsApp: <strong>${nfBR(T.wa)}</strong></span><span style="color:#C0392B;">Visitas "fantasmas": <strong>${nfBR(Math.max(0, T.cob - T.soma))} · ${moedaBR(T.contestar)}</strong></span><span style="color:#C0392B;">Cobradas acima do programado: <strong>${nfBR(T.acima)} visitas</strong></span></div>
+      <p style="font-size:12px;color:#B9770E;text-transform:none;">Só vale como contestação final com todos os Books do mês importados. "Fantasmas" = visitas cobradas que não estão no Book nem na planilha do WhatsApp (termo só para ilustrar; não quer dizer que não ocorreram).</p>
       <button type="button" id="btn-cf-pdf" style="${b}background:var(--cor-primaria);color:var(--cor-destaque);">📄 Gerar PDF</button><button type="button" id="btn-cf-xlsx" style="${b}background:#F1F3F2;color:#222;">📊 Gerar Excel</button>`;
     document.getElementById('btn-cf-pdf').onclick = () => gerarContFechPDF(mes);
     document.getElementById('btn-cf-xlsx').onclick = () => gerarContFechXLSX(mes);
   }
 
-  const cfAlerta = r => (r.acima ? 'ACIMA DO PROGRAMADO (+' + r.acima + ')' : '') + (r.acima && r.dif > 0 ? ' | ' : '') + (r.dif > 0 ? 'COBRADAS > COMPROVADAS (' + r.dif + ')' : '');
+  const NOTA_FANTASMA = [
+    'Sobre as visitas "fantasmas": o termo é usado apenas para ilustrar e facilitar o entendimento. Não afirma que a visita deixou de acontecer.',
+    'São visitas cobradas no Fechamento (coluna H) que não aparecem nem no Book de comprovação (Mob2con) nem na planilha de acompanhamento enviada pela agência para as visitas comprovadas pelo WhatsApp.',
+    'Pedimos à Pacto que envie a comprovação dessas visitas (foto no Book ou registro na planilha) para conferirmos e, se for o caso, ajustarmos o valor.',
+    'Comprovadas = visitas com foto no Book (Mob2con) + visitas com registro no grupo de WhatsApp; a mesma loja no mesmo dia conta uma só vez.',
+    'Valor a contestar = visitas "fantasmas" x preço da visita da rede (valor cobrado ÷ visitas cobradas, colunas J e H do Fechamento).'];
+  const cfAlerta = r => (r.acima ? 'ACIMA DO PROGRAMADO (+' + r.acima + ')' : '') + (r.acima && r.dif > 0 ? ' | ' : '') + (r.dif > 0 ? 'VISITAS "FANTASMAS" (' + r.dif + ')' : '');
 
   function gerarContFechXLSX(mes) {
     const D = dadosContFech(mes); if (D.erro || !window.XLSX) return;
-    const res = [['Contestação do Fechamento | ' + rotuloMes(mes)], [], ['Rede', 'Programadas', 'Cobradas (Fechamento, col. H)', 'Mob2con (foto)', 'WhatsApp (a confirmar)', 'Comprovadas (Mob2con + WhatsApp)', 'Cobradas - comprovadas', 'Preço da visita (J ÷ H)', 'Valor cobrado (col. J)', 'Valor a contestar', 'Cobradas acima do programado (visitas)', 'Alerta']]
-      .concat(D.lista.map(r => [r.rede, r.prog, r.cob, r.foto, r.wa, r.soma, r.dif, +r.preco.toFixed(2), +r.val.toFixed(2), +r.contestar.toFixed(2), r.acima, cfAlerta(r)]))
-      .concat([['TOTAL', D.T.prog, D.T.cob, D.T.foto, D.T.wa, D.T.soma, D.T.cob - D.T.soma, '', +D.T.val.toFixed(2), +D.T.contestar.toFixed(2), D.T.acima, '']]);
+    const res = [['Contestação do Fechamento | ' + rotuloMes(mes)], [], ['Rede', 'Cobradas (Fechamento, col. H)', 'Mob2con (foto)', 'WhatsApp (a confirmar)', 'Comprovadas (Mob2con + WhatsApp)', 'Visitas "fantasmas"', 'Preço da visita (J ÷ H)', 'Valor cobrado (col. J)', 'Valor a contestar', 'Cobradas acima do programado (visitas)', 'Alerta']]
+      .concat(D.lista.map(r => [r.rede, r.cob, r.foto, r.wa, r.soma, r.dif, +r.preco.toFixed(2), +r.val.toFixed(2), +r.contestar.toFixed(2), r.acima, cfAlerta(r)]))
+      .concat([['TOTAL', D.T.cob, D.T.foto, D.T.wa, D.T.soma, D.T.cob - D.T.soma, '', +D.T.val.toFixed(2), +D.T.contestar.toFixed(2), D.T.acima, '']]);
     const ac = [['Linha do Fechamento', 'Rede', 'Programadas', 'Cobradas', 'Acima']]; D.lista.forEach(r => r.linhasAcima.forEach(l => ac.push([l.nome, r.rede, l.prog, l.cob, l.ex])));
-    const wb = XLSX.utils.book_new(), w1 = XLSX.utils.aoa_to_sheet(res), w2 = XLSX.utils.aoa_to_sheet(ac);
-    w1['!cols'] = [{ wch: 18 }, { wch: 12 }, { wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 48 }]; w2['!cols'] = [{ wch: 40 }, { wch: 16 }, { wch: 12 }, { wch: 10 }, { wch: 8 }];
-    XLSX.utils.book_append_sheet(wb, w1, 'Resumo por rede'); XLSX.utils.book_append_sheet(wb, w2, 'Linhas acima do programado');
+    const wb = XLSX.utils.book_new(), w1 = XLSX.utils.aoa_to_sheet(res), w2 = XLSX.utils.aoa_to_sheet(ac), w3 = XLSX.utils.aoa_to_sheet(NOTA_FANTASMA.map(t => [t]));
+    w1['!cols'] = [{ wch: 18 }, { wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 48 }]; w2['!cols'] = [{ wch: 40 }, { wch: 16 }, { wch: 12 }, { wch: 10 }, { wch: 8 }];
+    XLSX.utils.book_append_sheet(wb, w1, 'Resumo por rede'); XLSX.utils.book_append_sheet(wb, w2, 'Linhas acima do programado'); w3['!cols'] = [{ wch: 120 }]; XLSX.utils.book_append_sheet(wb, w3, 'Notas');
     XLSX.writeFile(wb, nomeArquivoTrade(mes, 'Contestacao do Fechamento', 'xlsx'));
   }
 
@@ -4021,23 +4027,23 @@
     doc.setFillColor(...verde); doc.rect(0, 0, W, 26, 'F'); doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.text('CONTESTAÇÃO DO FECHAMENTO | ' + rotuloMes(mes), M, 12);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text('CockPit Tarks | Fechamento da Pacto (colunas H e J) x visitas comprovadas (Mob2con por foto + WhatsApp) | gerado em ' + dataHoraIsoBR(agora.toISOString()), M, 20);
     const T = D.T; let y = 33; doc.setTextColor(30); doc.setFontSize(10.5);
-    [`Cobradas pela Pacto: ${nfBR(T.cob)} (${mo(T.val)})   |   Comprovadas: ${nfBR(T.soma)} (Mob2con ${nfBR(T.foto)} + WhatsApp ${nfBR(T.wa)})   |   Sem comprovação: ${nfBR(Math.max(0, T.cob - T.soma))} visitas = ${mo(T.contestar)}`,
-     `Cobradas ACIMA DO PROGRAMADO: ${nfBR(T.acima)} visitas   |   Linhas em vermelho = mais visitas cobradas do que comprovadas ou do que programadas`].forEach(t => { doc.text(doc.splitTextToSize(t, W - 2 * M), M, y); y += 6; });
-    const X = [M, 66, 88, 110, 132, 156, 178, 206, 240, 262], cab = ['Rede', 'Program.', 'Cobradas', 'Mob2con', 'WhatsApp', 'Comprov.', 'Cobr.-comp.', 'Valor cobrado', 'A contestar', 'Acima prog.'];
-    const cabLinha = yy => { doc.setFillColor(...verde); doc.rect(M, yy - 4.5, W - 2 * M, 6.5, 'F'); doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); cab.forEach((c, i) => doc.text(c, i ? X[i] + (i < 10 ? 14 : 14) : X[i] + 1, yy, i ? { align: 'right' } : undefined)); doc.setFont('helvetica', 'normal'); };
-    const lin = (v, yy) => v.forEach((t, i) => doc.text(String(t), i ? X[i] + 14 : X[i] + 1, yy, i ? { align: 'right' } : undefined));
+    [`Cobradas pela Pacto: ${nfBR(T.cob)} (${mo(T.val)})   |   Comprovadas: ${nfBR(T.soma)} (Mob2con ${nfBR(T.foto)} + WhatsApp ${nfBR(T.wa)})   |   Visitas "fantasmas": ${nfBR(Math.max(0, T.cob - T.soma))} = ${mo(T.contestar)}`,
+     `Cobradas ACIMA DO PROGRAMADO: ${nfBR(T.acima)} visitas   |   Linhas em vermelho = há visitas "fantasmas" ou cobradas acima do programado`].forEach(t => { doc.text(doc.splitTextToSize(t, W - 2 * M), M, y); y += 6; });
+    const X = [M], R = [0, 86, 108, 130, 152, 186, 218, 250, 278], cab = ['Rede', 'Cobradas', 'Mob2con', 'WhatsApp', 'Comprov.', 'Visitas "fantasmas"', 'Valor cobrado', 'A contestar', 'Acima prog.'];
+    const cabLinha = yy => { doc.setFillColor(...verde); doc.rect(M, yy - 4.5, W - 2 * M, 6.5, 'F'); doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); cab.forEach((c, i) => doc.text(c, i ? R[i] : X[0] + 1, yy, i ? { align: 'right' } : undefined)); doc.setFont('helvetica', 'normal'); };
+    const lin = (v, yy) => v.forEach((t, i) => doc.text(String(t), i ? R[i] : X[0] + 1, yy, i ? { align: 'right' } : undefined));
     y += 4; cabLinha(y); y += 6;
     D.lista.forEach(r => {
       if (y > H - 14) { doc.addPage(); y = 14; cabLinha(y); y += 6; }
       const alerta = r.acima > 0 || r.dif > 0, duplo = r.acima > 0 && r.dif > 0;
-      if (alerta) { doc.setFillColor(...(duplo ? [250, 205, 200] : [253, 226, 224])); doc.rect(M, y - 4.2, W - 2 * M, 5.6, 'F'); }
+      if (alerta) { doc.setFillColor(...(duplo ? [250, 205, 200] : [253, 226, 224])); doc.rect(M, y - 4, W - 2 * M, 5, 'F'); }
       doc.setFontSize(9); doc.setTextColor(alerta ? 150 : 30, 30, alerta ? 20 : 30); doc.setFont('helvetica', alerta ? 'bold' : 'normal');
-      lin([r.rede.slice(0, 22), r.prog, r.cob, r.foto, r.wa, r.soma, r.dif, mo(r.val), r.contestar ? mo(r.contestar) : '-', r.acima ? '+' + r.acima : '-'], y); y += 5.8;
+      lin([r.rede.slice(0, 22), r.cob, r.foto, r.wa, r.soma, r.dif, mo(r.val), r.contestar ? mo(r.contestar) : '-', r.acima ? '+' + r.acima : '-'], y); y += 5.2;
     });
     doc.setFillColor(235, 241, 238); doc.rect(M, y - 4.2, W - 2 * M, 6, 'F'); doc.setFont('helvetica', 'bold'); doc.setTextColor(11, 61, 46);
-    lin(['TOTAL', T.prog, T.cob, T.foto, T.wa, T.soma, T.cob - T.soma, mo(T.val), mo(T.contestar), '+' + T.acima], y); y += 8;
+    lin(['TOTAL', T.cob, T.foto, T.wa, T.soma, T.cob - T.soma, mo(T.val), mo(T.contestar), '+' + T.acima], y); y += 8;
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90);
-    const notas = ['Comprovadas = visitas com foto no Book (Mob2con) + visitas com foto no grupo de WhatsApp. A mesma loja no mesmo dia conta uma vez só.', 'A contestar = (cobradas - comprovadas) x preço da visita da rede (valor cobrado ÷ visitas cobradas, colunas J e H do Fechamento).'];
+    const notas = NOTA_FANTASMA.slice();
     if (D.fora.length) notas.push('Redes com visitas comprovadas e fora do Fechamento: ' + D.fora.map(f => `${f.rede} (${f.foto + f.wa})`).join(', ') + '.');
     notas.forEach(t => { const ls = doc.splitTextToSize(t, W - 2 * M); if (y + ls.length * 4 > H - 12) { doc.addPage(); y = 14; } doc.text(ls, M, y); y += ls.length * 4 + 1; });
     const lac = []; D.lista.forEach(r => r.linhasAcima.forEach(l => lac.push([l, r.preco])));
