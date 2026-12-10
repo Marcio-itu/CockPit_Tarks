@@ -4648,7 +4648,7 @@
       (grpModo === 'books' ? [] : x.gLojas.filter(gl => grpModo === 'grupo' || !gl.par)).forEach(gl => {
         if (y + RH > FUNDO) { doc.addPage(); y = TOPO; cabecalhoTabela(); }
         doc.setDrawColor(228, 230, 229); doc.setLineWidth(0.1);
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(6.8); doc.setTextColor(185, 119, 14); doc.text(cortar(gl.nome + (gl.prom ? ' · G ' + gl.prom : '') + ' (WhatsApp)', WL - 3), MG + 1.5, y + 3.6);
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(6.8); doc.setTextColor(185, 119, 14); doc.text(cortar(gl.nome + (gl.prom && !todas ? ' · G ' + gl.prom : '') + ' (WhatsApp)', WL - 3), MG + 1.5, y + 3.6);
         dias.forEach((d, i) => {
           const cx = MG + WL + i * WD;
           const fe = fer.get(d);
@@ -4667,7 +4667,7 @@
         const gdA = grpModo === 'tudo' && gd && gd.size ? gd : null;
         if (y + RH > FUNDO) { doc.addPage(); y = TOPO; cabecalhoTabela(); }
         doc.setDrawColor(228, 230, 229); doc.setLineWidth(0.1);
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(6.8); doc.setTextColor(30, 30, 30); doc.text(cortar(l.nome + (gprom && grpModo !== 'books' ? ' · G ' + gprom : ''), WL - 3), MG + 1.5, y + 3.6);
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(6.8); doc.setTextColor(30, 30, 30); doc.text(cortar(l.nome + (gprom && grpModo !== 'books' && !todas ? ' · G ' + gprom : ''), WL - 3), MG + 1.5, y + 3.6);
         dias.forEach((d, i) => {
           const cx = MG + WL + i * WD, real = l.dias.has(d), feriado = fer.get(d), dom = sistDow(d) === 6;
           if (real) {
@@ -4689,7 +4689,7 @@
       const leg = (cor, borda, txt) => { if (borda) { doc.setDrawColor(230, 126, 34); doc.setLineWidth(0.5); doc.setFillColor(255, 255, 255); doc.rect(lx, y, 4, 3, 'FD'); } else { doc.setFillColor(cor[0], cor[1], cor[2]); doc.rect(lx, y, 4, 3, 'F'); } doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); doc.setTextColor(80, 80, 80); doc.text(txt, lx + 5.5, y + 2.4); lx += 6 + doc.getTextWidth(txt) + 6; };
       leg([39, 174, 96], false, 'dia com foto da loja'); leg(null, true, 'com foto em feriado nacional'); leg([217, 222, 226], false, 'F feriado nacional'); leg([41, 128, 185], false, 'D dia de degustação na rede'); leg([237, 237, 237], false, 'domingo'); leg([230, 126, 34], false, 'G visita via WhatsApp');
       // nota de rodapé: promotor por dia (Books)
-      const ntsPdf = sistNotas(x);
+      const ntsPdf = todas ? [] : sistNotas(x); // PDF geral: sem nomes de promotores
       if (ntsPdf.length) {
         y += 8; if (y + 10 > FUNDO) { doc.addPage(); y = TOPO; }
         doc.setFont('helvetica', 'bold'); doc.setFontSize(7); doc.setTextColor(90, 100, 105); doc.text('PROMOTORES POR DIA (BOOKS' + (grpModo === 'books' ? '' : ' · G = PLANILHA DA PACTO / WHATSAPP') + ')', MG, y); y += 4;
