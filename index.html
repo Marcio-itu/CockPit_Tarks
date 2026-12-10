@@ -717,15 +717,18 @@
       if (!linha) continue;
       const rede = String(linha[2] || '').trim();
       if (!rede || normalizarTexto(rede) === 'TOTAL' || normalizarTexto(rede) === 'REDE') continue;
-      const custoVisita = parseFloat(String(linha[3]).replace(',', '.')) || 0;
+      // Preço real de cada visita: coluna L ("Preço de cada visita"); se faltar, usa a coluna D (custo da visita)
+      const pv = x => parseFloat(String(x).replace(',', '.')) || 0;
+      const custoVisita = pv(linha[11]) || pv(linha[3]);
       const qtdLojas = parseInt(linha[4]) || 0;
       const visitasSemana = parseInt(linha[5]) || 0;
       const programadasMes = parseInt(linha[6]) || 0;
       const declaradasMes = parseInt(linha[7]) || 0;
+      const valorMes = pv(linha[9]); // coluna J: total efetivo do mês (o que a Pacto cobra)
       if (custoVisita > 0 || declaradasMes > 0) {
         extraido.push({
           rede: chaveRede(rede), redeOriginal: rede, custoVisita, qtdLojas,
-          visitasSemana, programadasMes, declaradasMes
+          visitasSemana, programadasMes, declaradasMes, valorMes
         });
       }
     }
@@ -1591,7 +1594,7 @@
       r.declaradasMes += f.declaradasMes;
       r.programadas += f.programadasMes || 0;
       r.semanal += (f.qtdLojas || 0) * (f.visitasSemana || 0);
-      r.valorCobrado += f.declaradasMes * f.custoVisita;
+      r.valorCobrado += f.valorMes > 0 ? f.valorMes : f.declaradasMes * f.custoVisita; // coluna J do Fechamento; sem ela, H × preço
       if (!r.custoVisita) r.custoVisita = f.custoVisita;
     });
     Object.values(porRede).forEach(r => {
