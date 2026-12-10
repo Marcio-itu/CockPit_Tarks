@@ -3959,9 +3959,11 @@
 
   // ── Book de contestação do FECHAMENTO: o que a Pacto cobra (Fechamento) × o que o cockpit comprova ──
   function dadosContFech(mes) {
-    const m = Estado.meses[mes], aud = m && m.auditoria;
+    const m = Estado.meses[mes];
     if (!m || !(m.fechamento || []).length) return { erro: 'Importe o Fechamento deste mês (Admin).' };
-    if (!aud) return { erro: 'Rode a auditoria do mês (Admin) para o cockpit calcular as visitas comprovadas.' };
+    if (!m.auditoria && Modo === 'local' && !validarDadosAuditoria(m)) { try { executarAuditoriaSilencioso(); } catch (e) { /* cai na mensagem abaixo */ } } // importar o Fechamento zera a auditoria: recalcula sozinho
+    const aud = m.auditoria;
+    if (!aud) return { erro: validarDadosAuditoria(m) || 'Não foi possível calcular a auditoria do mês. Confira o Admin.' };
     const por = {};
     m.fechamento.forEach(f => {
       const k = f.rede, r = por[k] || (por[k] = { k, rede: String(f.redeOriginal || k).trim(), prog: 0, cob: 0, val: 0 });
