@@ -5029,6 +5029,8 @@
     degAdminCard(el);
     let ep = document.getElementById('promo-admin'); if (!ep) { ep = document.createElement('div'); ep.id = 'promo-admin'; c.appendChild(ep); }
     if (typeof promoAdminCard === 'function') promoAdminCard(ep);
+    let ev = document.getElementById('cerv-admin'); if (!ev) { ev = document.createElement('div'); ev.id = 'cerv-admin'; c.appendChild(ev); }
+    if (typeof cervAdminCard === 'function') cervAdminCard(ev);
   }
   function degAdminCard(el) {
     const todas = degLista(), pool = degPoolBooks(), redes = [...pool.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
@@ -5068,7 +5070,9 @@
       const arqs = [...ev.target.files]; if (!arqs.length) return;
       let lidos = 0, sem = [], notasSem = []; degAvisos = [];
       for (const f of arqs) {
-        msg('Lendo ' + f.name + '…'); if (degLista().some(r => r.arquivo === f.name)) degAvisos.push(f.name + ' já tinha sido anexado antes (ações iguais serão atualizadas, não duplicadas)');
+        msg('Lendo ' + f.name + '…');
+        if (/\.(xlsx|xlsm|xls)$/i.test(f.name)) { let cv = null; try { cv = await cervTentaArquivo(f); } catch (e) { cv = null; } if (cv) { notasSem.push(cv.msg); continue; } } // planilha de estoque Tarks Beer (Tenda)
+        if (degLista().some(r => r.arquivo === f.name)) degAvisos.push(f.name + ' já tinha sido anexado antes (ações iguais serão atualizadas, não duplicadas)');
         try { delete degSemInfo[f.name]; const r = await degLerArquivo(f), si = degSemInfo[f.name]; if (si && si.n) { const d0 = si.datas[0], seg = d0 ? promoSegundaDe(d0) : '', rot = seg ? ' (semana de ' + degDataBR(seg).slice(0, 5) + ' a ' + degDataBR(promoSomaDias(seg, 6)).slice(0, 5) + ')' : ''; notasSem.push('Estoque salvo: ' + si.n + ' loja(s) sem degustação, data ' + si.datas.map(x => degDataBR(x).slice(0, 5)).join(', ') + rot + '. Veja em Ações promocionais' + (si.subst.length ? '. Atenção: já havia estoque dessas lojas nesta mesma semana, vindo de ' + si.subst.join(', ') + ', e foi atualizado com este arquivo' : '')); } if (!r.length && !(si && si.n) && !degAvisos.some(a => a.startsWith(f.name + ':'))) sem.push(f.name); r.forEach(x => { delete x.jaFardos; degConverteVendas(x); degPend.push(x); }); lidos += r.length; } catch (e) { sem.push(f.name + ' (' + (e.message || 'erro') + ')'); }
       }
       degMsg = (lidos || !notasSem.length ? lidos + ' relatório(s) lido(s)' : '✓ Arquivo lido') + (degAvisos.length ? '. Atenção: ' + degAvisos.join('; ') : '') + (sem.length ? '. Sem relatório reconhecido em: ' + sem.join(', ') : '') + (notasSem.length ? '. ' + notasSem.join('. ') : '') + (lidos ? '. Confira abaixo e salve.' : '.');
@@ -5700,7 +5704,15 @@
     // Linha sem degustação com data muito distante de qualquer degustação carregada é data digitada errada (ex.: 22/01 no lugar de 22/11): fica de fora.
     const dts = degLista().map(r => r.data).filter(Boolean), perto = iso => !dts.length || dts.some(d => Math.abs(new Date(d + 'T12:00:00') - new Date(iso + 'T12:00:00')) <= 31 * 864e5);
     (promoBase().semDeg || []).filter(r => r.data && perto(r.data)).forEach(r => { if (r.data) out.push(Object.assign({ data: r.data, lojaRel: r.lojaRel, estIni: r.estIni, estFim: r.estFim, estAus: r.estAus, deg: null }, liga(r.lojaRel, r.rede))); });
-    return out;
+    // Tenda: a partir da 1ª contagem da planilha de estoque Tarks Beer, o estoque da Tarks Beer só vale por ela (as planilhas de degustação deixam de contar estoque do Tenda; outros produtos continuam).
+    const corte = typeof cervCorte === 'function' ? cervCorte() : '';
+    if (!corte) return out;
+    return out.filter(x => {
+      if (!cervEhTenda(x) || x.data < corte) return true;
+      const p = x.deg ? String(x.deg.produto || x.deg.produtoRel || '') : '', beer = !x.deg || !p || /tarks\s*beer|cerveja/i.test(p);
+      if (!beer) return true; if (!x.deg) return false;
+      x.estIni = null; x.estFim = null; x.estAus = false; return true;
+    });
   }
   function promoSemanas(itens) { return [...new Set(itens.map(x => promoSegundaDe(x.data)))].sort().reverse(); }
   // "Fim de semana N": o sábado da semana é o N-ésimo sábado do seu mês (mês entre parênteses quando não é o mês ativo).
@@ -5750,11 +5762,11 @@
     if (promoModo === 'semana') { const man = promoBase().acoes.find(a => a.id === promoSemSel); if (man) L = L.concat(promoLinhasCod(man)); }
     const b = promoNorm(promoBusca); if (b) L = L.filter(l => promoNorm(l.nome + ' ' + (l.redeNome || '') + ' ' + (l.lojaSis || '')).includes(b));
     L.sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR', { numeric: true }));
-    return { L, evo, rot, per, semanas, mes, parcial: L.filter(l => l.st === 'ok' && (l.nver || l.nconf)).length, semRede: L.filter(l => !l.rede).length, vazio: !todos.length && !promoBase().acoes.length };
+    return { L, evo, rot, per, semanas, mes, parcial: L.filter(l => l.st === 'ok' && (l.nver || l.nconf)).length, semRede: L.filter(l => !l.rede).length, vazio: !todos.length && !promoBase().acoes.length && !(typeof cervTem === 'function' && cervTem()) };
   }
 
   // Controles de período compartilhados pelas duas áreas (ações promocionais e detalhe das degustações)
-  function promoSemanasTodas() { return [...new Set(promoItens().map(x => x.data).concat(degLista().map(r => r.data)).filter(Boolean).map(promoSegundaDe))].sort().reverse(); }
+  function promoSemanasTodas() { return [...new Set(promoItens().map(x => x.data).concat(degLista().map(r => r.data)).filter(Boolean).map(promoSegundaDe).concat(typeof cervSlots === 'function' ? cervSlots() : []))].sort().reverse(); }
   function promoAjusta() {
     const sem = promoSemanasTodas(), ds = promoItens().map(x => x.data).concat(degLista().map(r => r.data)).filter(Boolean).sort();
     if (promoModo === 'semana' && !sem.includes(promoSemSel) && !promoBase().acoes.some(a => a.id === promoSemSel)) promoSemSel = sem[0] || '';
@@ -5770,6 +5782,7 @@
   const promoMesHoje = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
   function promoMeses() {
     const set = new Set(promoItens().map(x => x.data).concat(degLista().map(r => r.data)).filter(Boolean).map(d => d.slice(0, 7)));
+    if (typeof cervSlots === 'function') cervSlots().forEach(sl => set.add(promoSemMes(sl)));
     set.add(promoMesHoje()); const a = String((Estado.config && Estado.config.mesAtivo) || '').slice(0, 7); if (/^\d{4}-\d{2}$/.test(a)) set.add(a);
     return [...set].sort().reverse();
   }
@@ -5859,7 +5872,7 @@
       <p style="font-size:12px;color:var(--cor-texto-secundario);margin-top:8px;text-transform:none;">Período: <strong>${esc(V.per)}</strong>${promoBusca ? ' · filtro: <strong>' + esc(promoBusca) + '</strong>' : ''}. Vendido = estoque inicial − final, fechado por semana. Fardo = 12 unidades.</p>${V.evo ? `<p style="font-size:12px;color:#1F6F4A;margin-top:4px;text-transform:none;">↗ Mesma campanha da semana anterior em <strong>${V.evo.n} loja(s)</strong> (estoque inicial repetido): acumulado de <strong>${V.evo.acum} fardos</strong>, sendo ${V.evo.antes} até a semana anterior e <strong>${V.evo.nesta} nesta semana</strong>.</p>` : ''}
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">${cx('Estoque inicial', promoPF(T.ini) || '0', 'fardos · ' + (T.n - T.nAus) + ' loja(s)', '#2980B9')}${cx('Estoque final', promoPF(T.fim) || '0', 'fardos', '#8E44AD')}${cx('Vendido', promoPF(T.v) || '0', 'fardos no período', '#1E7B4A')}</div>
       ${avisos ? `<p style="font-size:12px;color:#B9770E;margin-top:8px;text-transform:none;">${esc(avisos)}.</p>` : ''}${cmp}</div>
-      <div class="card"><h2>Com estoque inicial e final</h2>${L1.length ? '' : '<p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;">Nenhuma loja com estoque inicial e final neste período.</p>'}<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#F8F9FA;font-size:11px;text-transform:uppercase;"><th style="${th}text-align:left;">Loja</th><th style="${th}text-align:center;" title="Verde = houve degustação nesta loja. Clique para ver.">Lojas com degustação</th><th style="${th}">Estoque inicial (fardos)</th><th style="${th}">Estoque final (fardos)</th><th style="${th}">Vendido (fardos)</th><th style="${th}" title="Soma do vendido de todas as lojas da mesma rede">Vendido na rede (fardos)</th></tr></thead><tbody>${lin}<tr style="background:#F8F9FA;font-weight:bold;"><td style="${td}text-align:left;">Total (lojas confirmadas)</td><td style="${td}"></td><td style="${td}">${promoPF(T.ini)}</td><td style="${td}">${promoPF(T.fim)}</td><td style="${td}font-size:16px;">${promoPF(T.v)}</td><td style="${td}"></td></tr></tbody></table></div></div>${bloco2}`;
+      ${typeof cervHTML === 'function' ? cervHTML() : ''}<div class="card"><h2>Com estoque inicial e final</h2>${L1.length ? '' : '<p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;">Nenhuma loja com estoque inicial e final neste período.</p>'}<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#F8F9FA;font-size:11px;text-transform:uppercase;"><th style="${th}text-align:left;">Loja</th><th style="${th}text-align:center;" title="Verde = houve degustação nesta loja. Clique para ver.">Lojas com degustação</th><th style="${th}">Estoque inicial (fardos)</th><th style="${th}">Estoque final (fardos)</th><th style="${th}">Vendido (fardos)</th><th style="${th}" title="Soma do vendido de todas as lojas da mesma rede">Vendido na rede (fardos)</th></tr></thead><tbody>${lin}<tr style="background:#F8F9FA;font-weight:bold;"><td style="${td}text-align:left;">Total (lojas confirmadas)</td><td style="${td}"></td><td style="${td}">${promoPF(T.ini)}</td><td style="${td}">${promoPF(T.fim)}</td><td style="${td}font-size:16px;">${promoPF(T.v)}</td><td style="${td}"></td></tr></tbody></table></div></div>${bloco2}`;
   }
   // Moldura da aba: ações promocionais em cima; o painel antigo de degustações vai para um bloco recolhido.
   function renderizarDegustacoes() {
@@ -5876,7 +5889,7 @@
     const ref = () => { promoLimpaAbertos(); renderizarDegustacoes(); };
     const on = (id, ev, fn) => { const e = c.querySelector(id); if (e) e[ev] = fn; };
     on('#promo-busca', 'oninput', function () { promoBusca = this.value; const pos = this.selectionStart; ref(); const n = c.querySelector('#promo-busca'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* ignora */ } } });
-    promoLigarControles(c, 'promo', ref);
+    promoLigarControles(c, 'promo', ref); if (typeof cervLigar === 'function') cervLigar(c);
     c.querySelectorAll('[data-promo-d]').forEach(b => b.onclick = () => { const k = b.dataset.promoD; if (promoAbre.has(k)) promoAbre.delete(k); else promoAbre.add(k); renderizarDegustacoes(); });
     const x = c.querySelector('#promo-xlsx'); if (x) x.onclick = () => promoXLSX();
   }
@@ -5888,7 +5901,7 @@
       ['Indicador', 'Fardos'], ['Estoque inicial (lojas confirmadas)', f(T.ini)], ['Estoque final', f(T.fim)], ['Vendido', f(T.v)], ['Lojas com degustação: vendido', f(T.com.v)], ['Lojas com degustação: por loja', T.com.n ? f(T.com.v / T.com.n) : null], ['Lojas sem degustação: vendido', f(T.sem.v)], ['Lojas sem degustação: por loja', T.sem.n ? f(T.sem.v / T.sem.n) : null], ['Lojas em verificação', T.ver]];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(resumo), 'Resumo');
     const det = [['Loja', 'Código', 'Degustação', 'Estoque inicial (fardos)', 'Estoque final (fardos)', 'Vendido (fardos)', 'Situação']].concat(L.map(l => [l.nome, l.cod, l.degs.length ? 'D' : '', l.aus ? 'info ausente' : f(l.ini), l.aus ? 'info ausente' : l.st === 'ver' ? 'verificando' : f(l.fim), l.st === 'ver' ? 'verificando' : l.st === 'conf' ? 'conferir' : f(l.v), l.st === 'ok' ? 'ok' : l.st === 'ver' ? 'verificando' : 'estoque final maior que o inicial']));
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(det), 'Loja a loja');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(det), 'Loja a loja'); if (typeof cervXLSX === 'function') cervXLSX(wb);
     XLSX.writeFile(wb, 'Acoes_Promocionais_' + V.rot.replace(/[^A-Za-z0-9]+/g, '_') + '.xlsx');
   }
 
@@ -5948,6 +5961,151 @@
   });
 </script>
 <!-- ═══ FIM SUBBLOCO 16 ═══ -->
+<!-- ═══ SUBBLOCO 17 — GIRO TARKS BEER (TENDA): contagens semanais de estoque ═══ -->
+<script>
+  // ═══════════════════════════════════════════════════════════════
+  // GIRO TARKS BEER 269 ml e 350 ml no Tenda. Planilha da Pacto ("Registro de estoque"): cada envio traz UMA contagem por loja.
+  // • A primeira contagem de uma loja é só o ponto de partida (não gera venda).
+  // • Cada contagem seguinte ENCERRA a semana anterior (segunda a domingo) e ABRE a próxima: vendido = contagem anterior − contagem nova.
+  // • Semana do vendido = a semana que terminou no domingo anterior à "Data da informação".
+  // • Estoque que subiu: o sistema pergunta se teve entrada (em fardos) e usa: anterior + entrada − nova.
+  // • Tudo em fardos inteiros (12 unidades; "cx" = 12 un). Para o Tenda, este estoque substitui o das planilhas de degustação (só Tarks Beer).
+  // Estado.promo.cerv = { contagens: [{ id, loja, ch, data, q269, q350, resp, arquivo, em }], entradas: { 'chaveLoja|segundaDaSemana': { e269, e350 } } }
+  // ═══════════════════════════════════════════════════════════════
+  const CERV_PRODS = [['269', '269 ml'], ['350', '350 ml']];
+  function cervBase() { const P = promoBase(); if (!P.cerv || typeof P.cerv !== 'object') P.cerv = {}; if (!Array.isArray(P.cerv.contagens)) P.cerv.contagens = []; if (!P.cerv.entradas || typeof P.cerv.entradas !== 'object') P.cerv.entradas = {}; return P.cerv; }
+  const cervSlot = iso => promoSomaDias(promoSegundaDe(iso), -7); // segunda-feira da semana que essa contagem encerra
+  const cervFd = un => un == null || isNaN(un) ? null : Math.round(un / PROMO_FARDO);
+  const cervTem = () => cervBase().contagens.length > 0;
+  const cervCorte = () => { const ds = cervBase().contagens.map(c => c.data).filter(Boolean).sort(); return ds.length ? promoSegundaDe(ds[0]) : ''; };
+  const cervEhTenda = x => /TENDA/.test(promoNorm((x.redeNome || '') + ' ' + (x.rede || '') + ' ' + (x.lojaRel || '')));
+  function cervIso(v) {
+    if (v instanceof Date && !isNaN(v)) { const d = new Date(v.getTime() + 12 * 3600e3); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    const m = String(v == null ? '' : v).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); if (m) return (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+    return /^\d{4}-\d{2}-\d{2}/.test(String(v)) ? String(v).slice(0, 10) : '';
+  }
+  // Reconhece a planilha de estoque pelo cabeçalho ("Data da informação" + "Quantidade 269 ml"). Devolve null se não for ela.
+  async function cervTentaArquivo(file) {
+    if (typeof XLSX === 'undefined') return null;
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+    let hit = null;
+    for (const n of wb.SheetNames) {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, cellDates: true, defval: '' });
+      const hi = rows.findIndex(r => r.some(c => /DATADAINFORMA/.test(promoNorm(c))) && r.some(c => /QUANTIDADE269/.test(promoNorm(c))));
+      if (hi >= 0) { hit = { rows, hi }; break; }
+    }
+    if (!hit) return null;
+    const cab = hit.rows[hit.hi].map(promoNorm), ix = rx => cab.findIndex(c => rx.test(c));
+    const cd = ix(/DATADAINFORMA/), cl = ix(/^LOJA/), cr = ix(/RESPONSAVEL/), c269 = ix(/QUANTIDADE269/), c350 = ix(/QUANTIDADE350/), cu = ix(/UNIDADE/);
+    const num = v => { if (typeof v === 'number') return v; const n = promoNum(v); return n == null || isNaN(n) ? null : n; };
+    const linhas = [];
+    hit.rows.slice(hit.hi + 1).forEach(r => {
+      const loja = String(r[cl] == null ? '' : r[cl]).replace(/\s+/g, ' ').trim(), data = cervIso(r[cd]); if (!loja || !data) return;
+      const fx = /^CX|CAIXA|FARDO/.test(promoNorm(cu >= 0 ? r[cu] : '')) ? PROMO_FARDO : 1, a = num(r[c269]), b = c350 >= 0 ? num(r[c350]) : null;
+      if (a == null && b == null) return;
+      linhas.push({ loja, data, resp: String(cr >= 0 ? r[cr] || '' : '').trim(), q269: a == null ? null : a * fx, q350: b == null ? null : b * fx });
+    });
+    if (!linhas.length) return { msg: file.name + ': reconheci a planilha de estoque Tarks Beer, mas não achei linhas com loja, data e quantidade' };
+    const g = cervGuarda(linhas, file.name), pend = cervPendencias().length;
+    const dts = [...new Set(linhas.map(x => x.data))].sort().map(promoDataBR).join(', ');
+    return { msg: 'Estoque Tarks Beer (Tenda): ' + g.lojas + ' loja(s), contagem de ' + dts
+      + (g.comAnterior ? '. Encerra a semana de ' + promoDataBR(g.slot) + ' a ' + promoDataBR(promoSomaDias(g.slot, 6)) + ' em ' + g.comAnterior + ' loja(s)' : '')
+      + (g.inicial ? (g.comAnterior ? '; ' : '. ') + g.inicial + ' loja(s) sem contagem anterior (ponto de partida, sem venda ainda)' : '')
+      + (g.subst ? '. ' + g.subst + ' contagem(ns) da mesma loja e semana foram atualizadas' : '')
+      + (pend ? '. ' + pend + ' item(ns) com estoque maior que o anterior: responda "Teve entrada de estoque?" em Ações promocionais' : '') };
+  }
+  function cervGuarda(linhas, arquivo) {
+    const C = cervBase(); let subst = 0, comAnterior = 0, inicial = 0, slot = '';
+    const lojas = new Set();
+    linhas.forEach(x => {
+      const ch = promoChaveLoja(x.loja), sl = cervSlot(x.data); slot = sl > slot ? sl : slot; lojas.add(ch);
+      const n = { id: 'cv' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), loja: x.loja, ch, data: x.data, q269: x.q269, q350: x.q350, resp: x.resp, arquivo, em: new Date().toISOString() };
+      const i = C.contagens.findIndex(c => c.ch === ch && cervSlot(c.data) === sl);
+      if (i >= 0) { C.contagens[i] = n; subst++; } // mesma loja e mesma semana: a contagem nova substitui a antiga
+      else C.contagens.push(n);
+      if (C.contagens.some(c => c.ch === ch && cervSlot(c.data) < sl)) comAnterior++; else inicial++;
+    });
+    try { salvarEstado(); } catch (e) { /* ignora */ }
+    return { lojas: lojas.size, subst, comAnterior, inicial, slot };
+  }
+  // Períodos: um por par de contagens consecutivas da mesma loja.
+  function cervPeriodos() {
+    const C = cervBase(), por = {}; C.contagens.forEach(c => (por[c.ch] = por[c.ch] || []).push(c));
+    const out = [];
+    Object.keys(por).forEach(ch => {
+      const l = por[ch].slice().sort((a, b) => a.data.localeCompare(b.data));
+      for (let i = 1; i < l.length; i++) {
+        const A = l[i - 1], B = l[i], slot = cervSlot(B.data), sA = cervSlot(A.data), e = C.entradas[ch + '|' + slot] || {};
+        const nSem = Math.max(1, Math.round((new Date(slot + 'T12:00:00') - new Date(sA + 'T12:00:00')) / (7 * 864e5))), prod = {};
+        CERV_PRODS.forEach(([k]) => {
+          const ini = cervFd(A['q' + k]), fim = cervFd(B['q' + k]), ent = e['e' + k] == null ? null : e['e' + k];
+          let st = 'ok', v = null;
+          if (ini == null || fim == null) st = 'ver';
+          else if (ent == null && fim > ini) st = 'pend';
+          else { v = ini + (ent || 0) - fim; if (v < 0) { st = 'conf'; v = null; } }
+          prod[k] = { ini, fim, ent, st, v };
+        });
+        out.push({ ch, loja: B.loja, slot, nSem, dA: A.data, dB: B.data, prod });
+      }
+    });
+    return out;
+  }
+  const cervPendencias = () => { const r = []; cervPeriodos().forEach(p => CERV_PRODS.forEach(([k, rot]) => { if (p.prod[k].st === 'pend' || p.prod[k].st === 'conf') r.push({ p, k, rot, q: p.prod[k] }); })); return r.sort((a, b) => a.p.slot.localeCompare(b.p.slot) || a.p.loja.localeCompare(b.p.loja)); };
+  function cervSlots() { return [...new Set(cervPeriodos().map(p => p.slot))]; }
+  function cervVisao() {
+    promoAjusta();
+    const noPer = p => promoModo === 'semana' ? p.slot === promoSemSel : promoModo === 'mes' ? promoSemMes(p.slot) === promoMesAtivo() : promoModo === 'dias' ? !!promoDe && !!promoAte && promoSomaDias(p.slot, 6) >= promoDe && p.slot <= promoAte : true;
+    const ps = cervPeriodos().filter(noPer).sort((a, b) => a.slot.localeCompare(b.slot)), lojas = {};
+    ps.forEach(p => {
+      const l = lojas[p.ch] = lojas[p.ch] || { ch: p.ch, nome: p.loja, nSem: 0, prod: {} }; l.nSem += p.nSem; l.nome = p.loja;
+      CERV_PRODS.forEach(([k]) => { const q = p.prod[k], a = l.prod[k] = l.prod[k] || { ini: q.ini, fim: q.fim, v: 0, ok: 0, pend: 0, conf: 0, ver: 0 }; a.fim = q.fim; if (q.st === 'ok') { a.v += q.v; a.ok++; } else a[q.st]++; });
+    });
+    const L = Object.values(lojas).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true })), T = {};
+    CERV_PRODS.forEach(([k]) => { const s = f => L.reduce((n, l) => n + (f(l.prod[k]) || 0), 0); T[k] = { ini: s(a => a.ini), fim: s(a => a.fim), v: s(a => a.v) }; });
+    L.forEach(l => { l.total = CERV_PRODS.reduce((n, [k]) => n + l.prod[k].v, 0); });
+    return { L, T, total: CERV_PRODS.reduce((n, [k]) => n + T[k].v, 0) };
+  }
+  function cervHTML() {
+    const C = cervBase(); if (!C.contagens.length) return '';
+    const V = cervVisao(), pend = cervPendencias(), th = 'padding:7px 8px;text-align:center;white-space:nowrap;', td = 'padding:7px 8px;text-align:center;border-bottom:1px solid #EEF0EF;';
+    const F = n => n == null ? '-' : promoFmt(n);
+    const cx = (rot, val, sub, cor) => `<div style="flex:1;min-width:130px;padding:12px 8px;background:#F8F9FA;border-radius:6px;text-align:center;border-top:4px solid ${cor};"><div style="font-size:11px;color:var(--cor-texto-secundario);text-transform:uppercase;">${rot}</div><div style="font-size:26px;font-weight:bold;">${val}</div><div style="font-size:11px;color:var(--cor-texto-secundario);">${sub}</div></div>`;
+    const ent = pend.length ? `<div style="margin:12px 0;padding:10px 12px;background:#FFF6D6;border-left:5px solid #B9770E;border-radius:6px;text-transform:none;font-size:13px;"><strong>Teve entrada de estoque?</strong> O estoque abaixo ficou maior que o da contagem anterior. Informe quantos fardos entraram para eu calcular o vendido (anterior + entrada − nova).
+      ${pend.map((x, i) => `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:6px 0;border-top:1px dashed #E6D3A0;margin-top:6px;"><span style="flex:1 1 280px;"><strong>${esc(x.p.loja)}</strong> · ${x.rot} · semana de ${promoDataBR(x.p.slot)} · ${F(x.q.ini)} → ${F(x.q.fim)} fardos (+${F(x.q.fim - x.q.ini)})${x.q.st === 'conf' ? ` <em style="color:#C0392B;">· entrada informada (${F(x.q.ent)}) não explica a alta: confira a quantidade ou a contagem</em>` : ''}</span><input type="number" min="0" step="1" id="cerv-e-${i}" placeholder="fardos que entraram" style="width:150px;padding:6px;border:1px solid #CCC;border-radius:4px;"><button type="button" data-cerv-ent="${i}" style="padding:6px 10px;border:none;border-radius:4px;background:#1E7B4A;color:#fff;font-weight:bold;cursor:pointer;">Salvar entrada</button><button type="button" data-cerv-nao="${i}" style="padding:6px 10px;border:1px solid #B9770E;border-radius:4px;background:#fff;color:#B9770E;cursor:pointer;">Não teve entrada</button></span></div>`).join('')}</div>` : '';
+    let corpo;
+    if (!V.L.length) corpo = `<p style="font-size:13px;color:var(--cor-texto-secundario);text-transform:none;">${cervPeriodos().length ? 'Nenhuma contagem fecha ' + esc(promoPerTxt()) + '.' : 'Ponto de partida carregado (' + [...new Set(C.contagens.map(c => promoDataBR(c.data)))].join(', ') + ' · ' + new Set(C.contagens.map(c => c.ch)).size + ' loja(s)). As vendas aparecem a partir da próxima planilha, que fecha a semana.'}</p>`;
+    else corpo = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0;">${cx('Tarks Beer 269 ml', F(V.T['269'].v), 'fardos vendidos', '#1F7A4D')}${cx('Tarks Beer 350 ml', F(V.T['350'].v), 'fardos vendidos', '#2980B9')}${cx('Total vendido', F(V.total), 'fardos · ' + V.L.length + ' loja(s)', '#8E44AD')}</div>
+      <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#F8F9FA;font-size:11px;text-transform:uppercase;"><th style="${th}text-align:left;" rowspan="2">Loja</th><th style="${th}border-left:2px solid #D5EBDD;" colspan="3">Tarks Beer 269 ml</th><th style="${th}border-left:2px solid #D6E4F0;" colspan="3">Tarks Beer 350 ml</th><th style="${th}border-left:2px solid #E4D7EE;" rowspan="2">Total vendido</th></tr>
+        <tr style="background:#F8F9FA;font-size:11px;text-transform:uppercase;">${[0, 1].map(() => `<th style="${th}">Inicial</th><th style="${th}">Final</th><th style="${th}">Vendido</th>`).join('')}</tr></thead><tbody>
+        ${V.L.map(l => `<tr><td style="${td}text-align:left;font-weight:bold;">${esc(l.nome)}${l.nSem > 1 ? `<div style="font-weight:normal;font-size:11px;color:#B9770E;">período de ${l.nSem} semanas</div>` : ''}</td>${CERV_PRODS.map(([k], j) => { const a = l.prod[k], bad = a.pend ? 'entrada?' : a.conf ? '⚠ conferir' : a.ver ? 'verificando' : ''; return `<td style="${td}${j ? '' : 'border-left:2px solid #D5EBDD;'}">${F(a.ini)}</td><td style="${td}">${F(a.fim)}</td><td style="${td}font-weight:bold;font-size:15px;${bad && !a.ok ? 'color:#B9770E;font-size:12px;' : ''}">${a.ok ? F(a.v) + (bad ? ' <span title="parte do período sem cálculo (' + bad + ')" style="color:#B9770E;">*</span>' : '') : (bad || '-')}</td>`; }).join('')}<td style="${td}font-weight:bold;font-size:15px;border-left:2px solid #E4D7EE;">${F(l.total)}</td></tr>`).join('')}
+        <tr style="background:#EAF1EE;font-weight:bold;"><td style="${td}text-align:left;">TENDA · total da rede</td>${CERV_PRODS.map(([k]) => `<td style="${td}">${F(V.T[k].ini)}</td><td style="${td}">${F(V.T[k].fim)}</td><td style="${td}font-size:15px;">${F(V.T[k].v)}</td>`).join('')}<td style="${td}font-size:15px;">${F(V.total)}</td></tr></tbody></table></div>
+      <p style="font-size:11px;color:var(--cor-texto-secundario);margin-top:6px;text-transform:none;">Fardos inteiros (12 un). Vendido = estoque inicial + entradas − estoque final, com a contagem da semana anterior como inicial. * = parte do período ainda sem cálculo.</p>`;
+    return `<div class="card" id="cerv-card" style="border-left:4px solid #1F7A4D;"><h2>Giro Tarks Beer · Tenda</h2><p style="font-size:12px;color:var(--cor-texto-secundario);margin-top:4px;text-transform:none;">Contagem de estoque da Pacto (269 ml e 350 ml). Período: <strong>${esc(promoPerTxt())}</strong>. Para o Tenda, o estoque da Tarks Beer vem só desta planilha.</p>${ent}${corpo}</div>`;
+  }
+  function cervLigar(c) {
+    const pend = cervPendencias(), C = cervBase();
+    const grava = (i, v) => { const x = pend[i]; if (!x) return; const k = x.p.ch + '|' + x.p.slot, e = C.entradas[k] = C.entradas[k] || {}; e['e' + x.k] = v; try { salvarEstado(); } catch (er) { /* ignora */ } renderizarDegustacoes(); };
+    c.querySelectorAll('[data-cerv-ent]').forEach(b => b.onclick = () => { const i = +b.dataset.cervEnt, el = c.querySelector('#cerv-e-' + i), v = el && el.value !== '' ? Math.round(+el.value) : NaN; if (isNaN(v) || v < 0) { if (el) { el.style.borderColor = '#C0392B'; el.focus(); } return; } grava(i, v); });
+    c.querySelectorAll('[data-cerv-nao]').forEach(b => b.onclick = () => grava(+b.dataset.cervNao, 0));
+  }
+  function cervXLSX(wb) {
+    const V = cervVisao(); if (!V.L.length) return;
+    const f = n => n == null ? null : n, cab = ['Loja'].concat(...CERV_PRODS.map(([, r]) => [r + ': inicial', r + ': final', r + ': vendido'])).concat(['Total vendido (fardos)']);
+    const rows = [['Giro Tarks Beer · Tenda · ' + promoPerTxt()], ['Fardos inteiros (12 un). Vendido = inicial + entradas − final.'], [], cab].concat(V.L.map(l => [l.nome].concat(...CERV_PRODS.map(([k]) => [f(l.prod[k].ini), f(l.prod[k].fim), l.prod[k].ok ? l.prod[k].v : null])).concat([l.total])))
+      .concat([['TENDA · total da rede'].concat(...CERV_PRODS.map(([k]) => [V.T[k].ini, V.T[k].fim, V.T[k].v])).concat([V.total])]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Tarks Beer (Tenda)');
+  }
+  // Admin: contagens carregadas, por arquivo (e remoção)
+  function cervAdminCard(el) {
+    const C = cervBase(); if (!C.contagens.length) { el.innerHTML = ''; return; }
+    const arq = {}; C.contagens.forEach(c => { const a = arq[c.arquivo || '(sem arquivo)'] = arq[c.arquivo || '(sem arquivo)'] || { n: 0, ds: new Set() }; a.n++; a.ds.add(c.data); });
+    el.innerHTML = `<div class="card" style="border-left:4px solid #1F7A4D;"><h2>Estoque Tarks Beer (Tenda)</h2>
+      <p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;">Para carregar, use "Anexar relatórios" acima: o sistema reconhece a planilha de estoque pelo cabeçalho. A primeira contagem é o ponto de partida; cada nova planilha fecha a semana anterior.</p>
+      ${Object.entries(arq).map(([n, a]) => `<div style="display:flex;gap:8px;align-items:baseline;padding:4px 0;border-top:1px solid #E3EEE8;font-size:12px;text-transform:none;flex-wrap:wrap;"><span style="flex:1 1 260px;">${esc(n)} · ${a.n} contagem(ns) · ${[...a.ds].sort().map(promoDataBR).join(', ')}</span><button type="button" data-cerv-rm="${esc(n)}" style="border:none;background:none;color:#C0392B;cursor:pointer;font-size:12px;">remover</button></div>`).join('')}</div>`;
+    el.querySelectorAll('[data-cerv-rm]').forEach(b => b.onclick = () => { const n = b.dataset.cervRm; if (!confirm('Remover as contagens do arquivo "' + n + '"?')) return; C.contagens = C.contagens.filter(c => (c.arquivo || '(sem arquivo)') !== n); try { salvarEstado(); } catch (e) { /* ignora */ } cervAdminCard(el); });
+  }
+</script>
+<!-- ═══ FIM SUBBLOCO 17 ═══ -->
 <!-- ═══ SUBBLOCO 09 — PUBLICAÇÃO DOS RESULTADOS + MODO LEITURA ═══ -->
 <script>
   // Os resultados publicados ficam em resultados/indice.json e resultados/AAAA-MM.json, na raiz do repositório
