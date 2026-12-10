@@ -3957,59 +3957,59 @@
     if (m2) m2.textContent = 'Book gerado: versão ' + versao + ' (' + todas.length + ' ocorrências, ' + novas + ' novas).';
   }
 
-  // ── Book de contestação do FECHAMENTO: o que a Pacto cobra (Fechamento) × o que o cockpit comprova ──
+  // ── Book de contestação do FECHAMENTO: o que a Pacto cobra (Fechamento, colunas H e J) × o que o cockpit comprova (Mob2con por foto + WhatsApp) ──
   function dadosContFech(mes) {
     const m = Estado.meses[mes];
     if (!m || !(m.fechamento || []).length) return { erro: 'Importe o Fechamento deste mês (Admin).' };
-    if (!m.auditoria && Modo === 'local' && !validarDadosAuditoria(m)) { try { executarAuditoriaSilencioso(); } catch (e) { /* cai na mensagem abaixo */ } } // importar o Fechamento zera a auditoria: recalcula sozinho
-    const aud = m.auditoria;
-    if (!aud) return { erro: validarDadosAuditoria(m) || 'Não foi possível calcular a auditoria do mês. Confira o Admin.' };
+    let Mx = null, G = null;
+    try { Mx = metricasBooks(mes, true); G = grpResumo(mes, null, Mx.execs); } catch (e) { Mx = null; }
+    if (!Mx || !G || !((Mx.execs || []).length || G.temGrupo)) return { erro: 'Importe os Books e/ou a planilha de visitas do grupo (WhatsApp) deste mês (Admin). O cockpit usa os dois para comprovar as visitas.' };
     const por = {};
     m.fechamento.forEach(f => {
-      const k = f.rede, r = por[k] || (por[k] = { k, rede: String(f.redeOriginal || k).trim(), prog: 0, cob: 0, val: 0 });
-      const ex = Math.max(0, (f.declaradasMes || 0) - (f.programadasMes || 0)); r.acimaL = (r.acimaL || 0) + ex; if (ex) (r.linhasAcima = r.linhasAcima || []).push({ nome: f.linhaNome || f.redeOriginal, prog: f.programadasMes || 0, cob: f.declaradasMes || 0, ex });
+      const k = f.rede, r = por[k] || (por[k] = { k, rede: String(f.redeOriginal || k).trim(), prog: 0, cob: 0, val: 0, acimaL: 0, linhasAcima: [] });
+      const ex = Math.max(0, (f.declaradasMes || 0) - (f.programadasMes || 0));
+      if (ex) { r.acimaL += ex; r.linhasAcima.push({ nome: f.linhaNome || f.redeOriginal, prog: f.programadasMes || 0, cob: f.declaradasMes || 0, ex }); }
       r.prog += f.programadasMes || 0; r.cob += f.declaradasMes || 0; r.val += f.valorMes > 0 ? f.valorMes : (f.declaradasMes || 0) * (f.custoVisita || 0);
     });
-    const vis = aud.visitasAgrupadas || [];
+    const pr = {}; (G.porRede || []).forEach(a => { pr[a.k] = a; });
     const lista = Object.values(por).map(r => {
-      const a = (aud.porRede || {})[r.k] || {}, comp = a.comprovadas || 0, preco = r.cob > 0 ? r.val / r.cob : 0;
-      const dif = r.cob - comp, acima = r.acimaL || 0;
-      const nao = vis.filter(v => v.rede === r.k && v.statusFinal !== 'comprovada').sort((x, y) => (x.data || '').localeCompare(y.data || '') || String(x.loja).localeCompare(String(y.loja)));
-      return { rede: r.rede, prog: r.prog, cob: r.cob, comp, dif, preco, val: r.val, contestar: Math.max(0, dif) * preco, acima, valAcima: acima * preco, linhasAcima: r.linhasAcima || [], nao };
+      const a = pr[r.k] || { b: 0, g: 0 }, soma = a.b + a.g, preco = r.cob > 0 ? r.val / r.cob : 0, dif = r.cob - soma;
+      return { rede: r.rede, prog: r.prog, cob: r.cob, foto: a.b, wa: a.g, soma, dif, preco, val: r.val, contestar: Math.max(0, dif) * preco, acima: r.acimaL, valAcima: r.acimaL * preco, linhasAcima: r.linhasAcima };
     }).sort((a, b) => b.contestar - a.contestar || b.acima - a.acima);
-    const T = lista.reduce((t, r) => ({ prog: t.prog + r.prog, cob: t.cob + r.cob, comp: t.comp + r.comp, val: t.val + r.val, contestar: t.contestar + r.contestar, acima: t.acima + r.acima, valAcima: t.valAcima + r.valAcima }), { prog: 0, cob: 0, comp: 0, val: 0, contestar: 0, acima: 0, valAcima: 0 });
-    return { lista, T, aud, periodo: aud.periodoAuditado || null };
+    const fora = (G.porRede || []).filter(a => !por[a.k] && (a.b + a.g) > 0).map(a => ({ rede: a.nome, foto: a.b, wa: a.g }));
+    const T = lista.reduce((t, r) => ({ prog: t.prog + r.prog, cob: t.cob + r.cob, foto: t.foto + r.foto, wa: t.wa + r.wa, soma: t.soma + r.soma, val: t.val + r.val, contestar: t.contestar + r.contestar, acima: t.acima + r.acima, valAcima: t.valAcima + r.valAcima }), { prog: 0, cob: 0, foto: 0, wa: 0, soma: 0, val: 0, contestar: 0, acima: 0, valAcima: 0 });
+    return { lista, T, fora };
   }
-  const cfMotivo = v => v.semBook ? 'Book deste dia não importado' : (v.statusFinal === 'sem_foto' ? 'Sem foto no Book' : 'Foto não confere com a loja');
-  const cfDia = d => d ? d.slice(8) + '/' + d.slice(5, 7) : '';
 
   function montarContFech() {
     const container = document.getElementById('tela-contestacao');
     if (!container) return;
-    const mes = Estado.config.mesAtivo, D = dadosContFech(mes);
+    const mes = Estado.config.mesAtivo;
+    let D; try { D = dadosContFech(mes); } catch (e) { D = { erro: 'Não foi possível comparar o mês: ' + e.message }; }
     let card = document.getElementById('card-cont-fech');
     if (!card) { card = document.createElement('div'); card.id = 'card-cont-fech'; card.className = 'card'; container.insertBefore(card, container.firstChild); }
     if (D.erro) { card.innerHTML = `<h2>Book de contestação do Fechamento</h2><p style="font-size:13px;text-transform:none;">${esc(D.erro)}</p>`; return; }
     const T = D.T, b = 'padding:11px 16px;border-radius:6px;border:none;font-weight:bold;cursor:pointer;margin-right:8px;';
     card.innerHTML = `<h2>Book de contestação do Fechamento</h2>
-      <p style="font-size:13px;line-height:1.5;text-transform:none;">Confronta o que a Pacto cobra no Fechamento com o que o cockpit comprova, por rede, e destaca onde há <strong>mais visitas cobradas do que comprovadas</strong> e onde há <strong>mais visitas do que o programado</strong>.</p>
-      <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin:12px 0;text-transform:none;"><span>Cobradas: <strong>${nfBR(T.cob)}</strong></span><span>Comprovadas: <strong>${nfBR(T.comp)}</strong></span><span style="color:#C0392B;">A contestar: <strong>${nfBR(Math.max(0, T.cob - T.comp))} visitas · ${moedaBR(T.contestar)}</strong></span><span style="color:#C0392B;">Acima do programado: <strong>${nfBR(T.acima)} visitas · ${moedaBR(T.valAcima)}</strong></span></div>
-      ${D.periodo ? '<p style="font-size:12px;color:#B9770E;text-transform:none;">⚠️ A auditoria está com um período selecionado: limpe o período para comparar o mês inteiro.</p>' : ''}
-      <p style="font-size:12px;color:#B9770E;text-transform:none;">Só vale como contestação final com todos os Books do mês importados. Visitas em dias sem Book aparecem marcadas como "Book deste dia não importado".</p>
+      <p style="font-size:13px;line-height:1.5;text-transform:none;">Confronta o que a Pacto cobra no Fechamento (colunas H e J) com o que o cockpit comprova (<strong>Mob2con por foto + WhatsApp</strong>, o mesmo número do Dashboard). Destaca as redes com <strong>mais visitas cobradas do que comprovadas</strong> e as linhas com <strong>mais visitas do que o programado</strong>.</p>
+      <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin:12px 0;text-transform:none;"><span>Cobradas: <strong>${nfBR(T.cob)}</strong> (${moedaBR(T.val)})</span><span>Mob2con: <strong>${nfBR(T.foto)}</strong></span><span>WhatsApp: <strong>${nfBR(T.wa)}</strong></span><span style="color:#C0392B;">Sem comprovação: <strong>${nfBR(Math.max(0, T.cob - T.soma))} visitas · ${moedaBR(T.contestar)}</strong></span><span style="color:#C0392B;">Acima do programado: <strong>${nfBR(T.acima)} visitas · ${moedaBR(T.valAcima)}</strong></span></div>
+      <p style="font-size:12px;color:#B9770E;text-transform:none;">Só vale como contestação final com todos os Books do mês importados. As visitas do WhatsApp aparecem separadas porque ainda estão "a confirmar".</p>
       <button type="button" id="btn-cf-pdf" style="${b}background:var(--cor-primaria);color:var(--cor-destaque);">📄 Gerar PDF</button><button type="button" id="btn-cf-xlsx" style="${b}background:#F1F3F2;color:#222;">📊 Gerar Excel</button>`;
     document.getElementById('btn-cf-pdf').onclick = () => gerarContFechPDF(mes);
     document.getElementById('btn-cf-xlsx').onclick = () => gerarContFechXLSX(mes);
   }
 
+  const cfAlerta = r => (r.acima ? 'ACIMA DO PROGRAMADO (+' + r.acima + ')' : '') + (r.acima && r.dif > 0 ? ' | ' : '') + (r.dif > 0 ? 'COBRADAS > COMPROVADAS (' + r.dif + ')' : '');
+
   function gerarContFechXLSX(mes) {
     const D = dadosContFech(mes); if (D.erro || !window.XLSX) return;
-    const res = [['Contestação do Fechamento | ' + rotuloMes(mes)], [], ['Rede', 'Programadas', 'Cobradas (Fechamento, col. H)', 'Comprovadas (cockpit)', 'Cobradas − comprovadas', 'Preço da visita (J ÷ H)', 'Valor cobrado (col. J)', 'Valor a contestar', 'Cobradas acima do programado', 'Valor acima do programado', 'Alerta']]
-      .concat(D.lista.map(r => [r.rede, r.prog, r.cob, r.comp, r.dif, +r.preco.toFixed(2), +r.val.toFixed(2), +r.contestar.toFixed(2), r.acima, +r.valAcima.toFixed(2), (r.acima ? 'ACIMA DO PROGRAMADO' : '') + (r.acima && r.dif > 0 ? ' | ' : '') + (r.dif > 0 ? 'MAIS COBRADAS QUE COMPROVADAS' : '')])).concat([['TOTAL', D.T.prog, D.T.cob, D.T.comp, D.T.cob - D.T.comp, '', +D.T.val.toFixed(2), +D.T.contestar.toFixed(2), D.T.acima, +D.T.valAcima.toFixed(2), '']]);
-    const det = [['Rede', 'Dia', 'Loja', 'Promotor', 'Situação']];
-    D.lista.forEach(r => r.nao.forEach(v => det.push([r.rede, v.data, v.loja, v.promotor, cfMotivo(v)])));
-    const wb = XLSX.utils.book_new(), w1 = XLSX.utils.aoa_to_sheet(res), w2 = XLSX.utils.aoa_to_sheet(det);
-    w1['!cols'] = [{ wch: 18 }, { wch: 12 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 16 }, { wch: 46 }]; w2['!cols'] = [{ wch: 18 }, { wch: 12 }, { wch: 34 }, { wch: 22 }, { wch: 32 }];
-    XLSX.utils.book_append_sheet(wb, w1, 'Resumo por rede'); XLSX.utils.book_append_sheet(wb, w2, 'Visitas sem comprovação');
+    const res = [['Contestação do Fechamento | ' + rotuloMes(mes)], [], ['Rede', 'Programadas', 'Cobradas (Fechamento, col. H)', 'Mob2con (foto)', 'WhatsApp (a confirmar)', 'Comprovadas (Mob2con + WhatsApp)', 'Cobradas - comprovadas', 'Preço da visita (J ÷ H)', 'Valor cobrado (col. J)', 'Valor a contestar', 'Cobradas acima do programado', 'Valor acima do programado', 'Alerta']]
+      .concat(D.lista.map(r => [r.rede, r.prog, r.cob, r.foto, r.wa, r.soma, r.dif, +r.preco.toFixed(2), +r.val.toFixed(2), +r.contestar.toFixed(2), r.acima, +r.valAcima.toFixed(2), cfAlerta(r)]))
+      .concat([['TOTAL', D.T.prog, D.T.cob, D.T.foto, D.T.wa, D.T.soma, D.T.cob - D.T.soma, '', +D.T.val.toFixed(2), +D.T.contestar.toFixed(2), D.T.acima, +D.T.valAcima.toFixed(2), '']]);
+    const ac = [['Linha do Fechamento', 'Rede', 'Programadas', 'Cobradas', 'Acima']]; D.lista.forEach(r => r.linhasAcima.forEach(l => ac.push([l.nome, r.rede, l.prog, l.cob, l.ex])));
+    const wb = XLSX.utils.book_new(), w1 = XLSX.utils.aoa_to_sheet(res), w2 = XLSX.utils.aoa_to_sheet(ac);
+    w1['!cols'] = [{ wch: 18 }, { wch: 12 }, { wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 16 }, { wch: 48 }]; w2['!cols'] = [{ wch: 40 }, { wch: 16 }, { wch: 12 }, { wch: 10 }, { wch: 8 }];
+    XLSX.utils.book_append_sheet(wb, w1, 'Resumo por rede'); XLSX.utils.book_append_sheet(wb, w2, 'Linhas acima do programado');
     XLSX.writeFile(wb, nomeArquivoTrade(mes, 'Contestacao do Fechamento', 'xlsx'));
   }
 
@@ -4019,40 +4019,32 @@
     const doc = new jsPDFc({ unit: 'mm', format: 'a4', orientation: 'landscape' }), W = 297, H = 210, M = 10, verde = [11, 61, 46], agora = new Date();
     const mo = v => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     doc.setFillColor(...verde); doc.rect(0, 0, W, 26, 'F'); doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.text('CONTESTAÇÃO DO FECHAMENTO | ' + rotuloMes(mes), M, 12);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text('CockPit Tarks | Fechamento da Pacto (colunas H e J) × visitas comprovadas pelo cockpit | gerado em ' + dataHoraIsoBR(agora.toISOString()), M, 20);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text('CockPit Tarks | Fechamento da Pacto (colunas H e J) x visitas comprovadas (Mob2con por foto + WhatsApp) | gerado em ' + dataHoraIsoBR(agora.toISOString()), M, 20);
     const T = D.T; let y = 33; doc.setTextColor(30); doc.setFontSize(10.5);
-    [`Cobradas pela Pacto: ${nfBR(T.cob)} (${mo(T.val)})   |   Comprovadas pelo cockpit: ${nfBR(T.comp)}   |   Cobradas - comprovadas: ${nfBR(T.cob - T.comp)} visitas = ${mo(T.contestar)} a contestar`,
-     `Visitas cobradas ACIMA DO PROGRAMADO: ${nfBR(T.acima)} (${mo(T.valAcima)})   |   Linhas em vermelho = mais visitas cobradas do que o programado ou do que o comprovado`].forEach(t => { doc.text(doc.splitTextToSize(t, W - 2 * M), M, y); y += 6; });
-    const col = [M, 52, 76, 100, 124, 146, 176, 206, 226, 256], cab = ['Rede', 'Program.', 'Cobradas', 'Comprov.', 'Cobr. - comp.', 'Preço visita', 'Valor cobrado', 'A contestar', 'Acima prog.', 'Valor acima'];
-    const cabLinha = yy => { doc.setFillColor(...verde); doc.rect(M, yy - 4.5, W - 2 * M, 6.5, 'F'); doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); cab.forEach((c, i) => doc.text(c, i ? col[i] + 20 : col[i] + 1, yy, i ? { align: 'right' } : undefined)); doc.setFont('helvetica', 'normal'); };
+    [`Cobradas pela Pacto: ${nfBR(T.cob)} (${mo(T.val)})   |   Comprovadas: ${nfBR(T.soma)} (Mob2con ${nfBR(T.foto)} + WhatsApp ${nfBR(T.wa)})   |   Sem comprovação: ${nfBR(Math.max(0, T.cob - T.soma))} visitas = ${mo(T.contestar)}`,
+     `Cobradas ACIMA DO PROGRAMADO: ${nfBR(T.acima)} visitas (${mo(T.valAcima)})   |   Linhas em vermelho = mais visitas cobradas do que comprovadas ou do que programadas`].forEach(t => { doc.text(doc.splitTextToSize(t, W - 2 * M), M, y); y += 6; });
+    const X = [M, 62, 82, 102, 122, 144, 164, 190, 222, 246, 272], cab = ['Rede', 'Program.', 'Cobradas', 'Mob2con', 'WhatsApp', 'Comprov.', 'Cobr.-comp.', 'Valor cobrado', 'A contestar', 'Acima prog.', 'Valor acima'];
+    const cabLinha = yy => { doc.setFillColor(...verde); doc.rect(M, yy - 4.5, W - 2 * M, 6.5, 'F'); doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); cab.forEach((c, i) => doc.text(c, i ? X[i] + (i < 10 ? 14 : 14) : X[i] + 1, yy, i ? { align: 'right' } : undefined)); doc.setFont('helvetica', 'normal'); };
+    const lin = (v, yy) => v.forEach((t, i) => doc.text(String(t), i ? X[i] + 14 : X[i] + 1, yy, i ? { align: 'right' } : undefined));
     y += 4; cabLinha(y); y += 6;
-    const linha = (v, yy, neg) => { v.forEach((t, i) => doc.text(String(t), i ? col[i] + 20 : col[i] + 1, yy, i ? { align: 'right' } : undefined)); };
     D.lista.forEach(r => {
       if (y > H - 14) { doc.addPage(); y = 14; cabLinha(y); y += 6; }
-      const alerta = r.acima > 0 || r.dif > 0;
-      if (alerta) { doc.setFillColor(r.acima > 0 && r.dif > 0 ? 250 : 253, r.acima > 0 && r.dif > 0 ? 205 : 226, r.acima > 0 && r.dif > 0 ? 200 : 224); doc.rect(M, y - 4.2, W - 2 * M, 5.6, 'F'); }
-      doc.setFontSize(9); doc.setTextColor(alerta ? 150 : 30, alerta ? 30 : 30, alerta ? 20 : 30); doc.setFont('helvetica', alerta ? 'bold' : 'normal');
-      linha([r.rede.slice(0, 22), r.prog, r.cob, r.comp, r.dif, mo(r.preco), mo(r.val), r.contestar ? mo(r.contestar) : '-', r.acima ? '+' + r.acima : '-', r.valAcima ? mo(r.valAcima) : '-'], y); y += 5.8;
+      const alerta = r.acima > 0 || r.dif > 0, duplo = r.acima > 0 && r.dif > 0;
+      if (alerta) { doc.setFillColor(...(duplo ? [250, 205, 200] : [253, 226, 224])); doc.rect(M, y - 4.2, W - 2 * M, 5.6, 'F'); }
+      doc.setFontSize(9); doc.setTextColor(alerta ? 150 : 30, 30, alerta ? 20 : 30); doc.setFont('helvetica', alerta ? 'bold' : 'normal');
+      lin([r.rede.slice(0, 22), r.prog, r.cob, r.foto, r.wa, r.soma, r.dif, mo(r.val), r.contestar ? mo(r.contestar) : '-', r.acima ? '+' + r.acima : '-', r.valAcima ? mo(r.valAcima) : '-'], y); y += 5.8;
     });
     doc.setFillColor(235, 241, 238); doc.rect(M, y - 4.2, W - 2 * M, 6, 'F'); doc.setFont('helvetica', 'bold'); doc.setTextColor(11, 61, 46);
-    linha(['TOTAL', T.prog, T.cob, T.comp, T.cob - T.comp, '', mo(T.val), mo(T.contestar), '+' + T.acima, mo(T.valAcima)], y);
-    const lac = []; D.lista.forEach(r => r.linhasAcima.forEach(l => lac.push([r.rede, l, r.preco])));
+    lin(['TOTAL', T.prog, T.cob, T.foto, T.wa, T.soma, T.cob - T.soma, mo(T.val), mo(T.contestar), '+' + T.acima, mo(T.valAcima)], y); y += 8;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90);
+    const notas = ['Comprovadas = visitas com foto no Book (Mob2con) + visitas com foto no grupo de WhatsApp. A mesma loja no mesmo dia conta uma vez só.', 'A contestar = (cobradas - comprovadas) x preço da visita da rede (valor cobrado ÷ visitas cobradas, colunas J e H do Fechamento).'];
+    if (D.fora.length) notas.push('Redes com visitas comprovadas e fora do Fechamento: ' + D.fora.map(f => `${f.rede} (${f.foto + f.wa})`).join(', ') + '.');
+    notas.forEach(t => { const ls = doc.splitTextToSize(t, W - 2 * M); if (y + ls.length * 4 > H - 12) { doc.addPage(); y = 14; } doc.text(ls, M, y); y += ls.length * 4 + 1; });
+    const lac = []; D.lista.forEach(r => r.linhasAcima.forEach(l => lac.push([l, r.preco])));
     if (lac.length) {
       doc.addPage(); y = 14; doc.setTextColor(150, 30, 20); doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text('Linhas do Fechamento com mais visitas cobradas do que programadas', M, y); y += 8;
       doc.setFontSize(9); ['Linha do Fechamento', 'Programadas', 'Cobradas', 'Acima', 'Valor acima'].forEach((c, i) => doc.text(c, [M, 150, 185, 215, 255][i], y)); y += 5; doc.setFont('helvetica', 'normal'); doc.setTextColor(40);
-      lac.forEach(([rd, l, pr]) => { doc.text(String(l.nome).slice(0, 70), M, y); doc.text(String(l.prog), 150, y); doc.text(String(l.cob), 185, y); doc.setFont('helvetica', 'bold'); doc.setTextColor(150, 30, 20); doc.text('+' + l.ex, 215, y); doc.text(mo(l.ex * pr), 255, y); doc.setFont('helvetica', 'normal'); doc.setTextColor(40); y += 5.5; });
-    }
-    // Detalhe: visitas sem comprovação, por rede com diferença
-    const detalhe = D.lista.filter(r => r.nao.length);
-    if (detalhe.length) {
-      doc.addPage(); y = 14; doc.setTextColor(11, 61, 46); doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text('Visitas do Relatório de Tempo sem comprovação, por rede', M, y); y += 7;
-      detalhe.forEach(r => {
-        if (y > H - 22) { doc.addPage(); y = 14; }
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(150, 30, 20); doc.text(`${r.rede}: cobradas ${r.cob} | comprovadas ${r.comp} | ${r.nao.length} sem comprovação listada(s)`, M, y); y += 5;
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(40);
-        r.nao.forEach(v => { if (y > H - 12) { doc.addPage(); y = 14; } doc.text(`${cfDia(v.data)}   ${String(v.loja || '').slice(0, 48)}   |   ${String(v.promotor || '').slice(0, 26)}   |   ${cfMotivo(v)}`, M + 3, y); y += 4.2; });
-        y += 3;
-      });
+      lac.forEach(([l, pr]) => { doc.text(String(l.nome).slice(0, 70), M, y); doc.text(String(l.prog), 150, y); doc.text(String(l.cob), 185, y); doc.setFont('helvetica', 'bold'); doc.setTextColor(150, 30, 20); doc.text('+' + l.ex, 215, y); doc.text(mo(l.ex * pr), 255, y); doc.setFont('helvetica', 'normal'); doc.setTextColor(40); y += 5.5; });
     }
     const n = doc.getNumberOfPages(); for (let p = 1; p <= n; p++) { doc.setPage(p); doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(110); doc.text('Página ' + p + ' de ' + n, W - M, H - 5, { align: 'right' }); doc.text('CockPit Tarks | Grupo Tarks', M, H - 5); }
     doc.save(nomeArquivoTrade(mes, 'Contestacao do Fechamento', 'pdf'));
