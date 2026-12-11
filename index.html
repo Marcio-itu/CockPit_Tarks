@@ -5979,7 +5979,7 @@
   // ═══════════════════════════════════════════════════════════════
   const CERV_PRODS = [['269', '269 ml'], ['350', '350 ml']];
   // Lojas monitoradas (as demais lojas da planilha são desconsideradas). rx reconhece o nome que vem da Pacto.
-  const CERV_LOJAS = [{ id: 'AMOREIRAS', nome: 'Tenda Atacadista – Amoreiras', rx: /AMOREIRAS/ }, { id: 'CEASA', nome: 'Tenda Atacadista – Ceasa Campinas', rx: /CEASA/ }, { id: 'INDAIATUBA', nome: 'Tenda Atacadista – Indaiatuba', rx: /INDAIATUBA/ },
+  const CERV_LOJAS = [{ id: 'AMOREIRAS', nome: 'Tenda Atacadista – Amoreiras', rx: /AMOREIRAS/ }, { id: 'CEASA', nome: 'Tenda Atacadista – Ceasa Campinas', rx: /CEASA|RODOVIADOMPEDRO|DOMPEDRO/ }, { id: 'INDAIATUBA', nome: 'Tenda Atacadista – Indaiatuba', rx: /INDAIATUBA/ },
     { id: 'AVIACAO', nome: 'Tenda Atacadista – Aviação – Praia Grande', rx: /AVIACAO|GUILHERMINA/ }, { id: 'QUIETUDE', nome: 'Tenda Atacadista – Quietude – Praia Grande', rx: /QUIETUDE/ }];
   const cervLoja = nome => { const n = promoNorm(nome); return CERV_LOJAS.find(l => l.rx.test(n)) || null; };
   const cervContagens = () => cervBase().contagens.filter(c => cervLoja(c.loja)).map(c => Object.assign({}, c, { ch: cervLoja(c.loja).id }));
@@ -6022,7 +6022,7 @@
       + (g.comAnterior ? '. Encerra a semana de ' + promoDataBR(g.slot) + ' a ' + promoDataBR(promoSomaDias(g.slot, 6)) + ' em ' + g.comAnterior + ' loja(s)' : '')
       + (g.inicial ? (g.comAnterior ? '; ' : '. ') + g.inicial + ' loja(s) sem contagem anterior (ponto de partida, sem venda ainda)' : '')
       + (g.subst ? '. ' + g.subst + ' contagem(ns) da mesma loja e semana foram atualizadas' : '')
-      + (CERV_LOJAS.some(d => !g.ids.includes(d.id)) ? '. SEM LINHA nesta planilha (continuam "sem contagem"): ' + CERV_LOJAS.filter(d => !g.ids.includes(d.id)).map(d => d.nome.replace('Tenda Atacadista – ', '')).join(', ') + ' - confira se o nome da loja na planilha contém Amoreiras, Ceasa, Indaiatuba, Aviação/Guilhermina ou Quietude' : '')
+      + (CERV_LOJAS.some(d => !g.ids.includes(d.id)) ? '. SEM LINHA nesta planilha (continuam "sem contagem"): ' + CERV_LOJAS.filter(d => !g.ids.includes(d.id)).map(d => d.nome.replace('Tenda Atacadista – ', '')).join(', ') + ' - confira se o nome da loja na planilha contém Amoreiras, Ceasa/Dom Pedro, Indaiatuba, Aviação/Guilhermina ou Quietude' : '')
       + (pend ? '. ' + pend + ' item(ns) com estoque maior que o anterior: responda "Teve entrada de estoque?" em Ações promocionais' : '') };
   }
   function cervGuarda(linhas, arquivo) {
