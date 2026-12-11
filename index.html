@@ -6077,7 +6077,7 @@
   const cervSemOrd = sl => { const m = String(promoSemRot(sl, true)).match(/(\d+)\s*·\s*(.*)$/); return m ? ['primeira', 'segunda', 'terceira', 'quarta', 'quinta', 'sexta'][+m[1] - 1] + ' semana de ' + m[2] : 'semana'; };
   function cervPerRot() {
     promoAjusta();
-    if (promoModo === 'semana') { const n = +(String(promoSemRot(promoSemSel, false)).match(/(\d+)\s*$/) || [])[1]; return n ? ['Primeira', 'Segunda', 'Terceira', 'Quarta', 'Quinta', 'Sexta'][n - 1] + ' semana' : 'Semana'; }
+    if (promoModo === 'semana') return /^\d{4}-/.test(promoSemSel || '') ? promoSemRot(promoSemSel, false) : 'Semana';
     if (promoModo === 'mes') return promoMesRot(promoMesAtivo());
     return promoModo === 'dias' ? 'Período selecionado' : 'Acumulado';
   }
@@ -6103,9 +6103,9 @@
         if (!a.ok) return `<td style="${tdc}${gE}font-size:11px;color:${bad ? '#B9770E' : '#aaa'};">${bad || '-'}</td>`;
         return `<td title="${esc('inicial ' + F(a.ini) + ' + entradas - final ' + F(a.fim))}" style="${tdc}${gE}font-weight:bold;font-size:18px;color:${VER};">${F(a.v)}${bad ? ` <span title="parte do período sem cálculo (${bad})" style="color:#B9770E;font-size:12px;">*</span>` : ''}</td>`; };
       const lin = CERV_LOJAS.map(d => { const l = byId[d.id];
-        return `<tr><td style="${tdc}text-align:left;font-weight:bold;">${esc(d.nome)}${l && l.nSem > 1 ? `<div style="font-weight:normal;font-size:11px;color:#B9770E;">período de ${l.nSem} semanas</div>` : ''}</td>${cel(l ? l.prod['269'] : null, 0)}${cel(l ? l.prod['350'] : null, 1)}</tr>`; }).join('');
-      corpoTudo = `<div style="margin-top:12px;border:1px solid #DDE7E0;border-radius:8px;overflow:hidden;"><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr><th style="padding:9px 10px;text-align:left;font-size:11px;text-transform:uppercase;color:var(--cor-texto-secundario);">Vendido no período (fardos)</th>${hd('Tarks Beer 269 ml', 0, gE)}${hd('Tarks Beer 350 ml', 1, gE)}</tr></thead><tbody>${lin}
-        <tr style="background:#F1F6F3;"><td style="${tdc}text-align:left;font-weight:bold;">TOTAL DAS 5 LOJAS</td><td style="${tdc}${gE}font-weight:bold;font-size:18px;color:${VER};">${F(V.T['269'].v)}</td><td style="${tdc}${gE}font-weight:bold;font-size:18px;color:${VER};">${F(V.T['350'].v)}</td></tr></tbody></table></div></div>
+        return `<tr><td style="${tdc}text-align:left;font-weight:bold;">${esc(d.nome)}${l && l.nSem > 1 ? `<div style="font-weight:normal;font-size:11px;color:#B9770E;">período de ${l.nSem} semanas</div>` : ''}</td>${cel(l ? l.prod['269'] : null, 0)}${cel(l ? l.prod['350'] : null, 1)}<td style="${tdc}${gE}font-weight:bold;font-size:18px;color:${VER};background:#F6FBF8;">${l && (l.prod['269'].ok || l.prod['350'].ok) ? F(l.total) : '-'}</td></tr>`; }).join('');
+      corpoTudo = `<div style="margin-top:12px;border:1px solid #DDE7E0;border-radius:8px;overflow:hidden;"><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr><th style="padding:9px 10px;text-align:left;font-size:11px;text-transform:uppercase;color:var(--cor-texto-secundario);">Vendido no período (fardos)</th>${hd('Tarks Beer 269 ml', 0, gE)}${hd('Tarks Beer 350 ml', 1, gE)}${hd('Total 269 + 350', 0, gE).replace(FUN[0], '#DDF0E3')}</tr></thead><tbody>${lin}
+        <tr style="background:#F1F6F3;"><td style="${tdc}text-align:left;font-weight:bold;">TOTAL DAS 5 LOJAS</td><td style="${tdc}${gE}font-weight:bold;font-size:18px;color:${VER};">${F(V.T['269'].v)}</td><td style="${tdc}${gE}font-weight:bold;font-size:18px;color:${VER};">${F(V.T['350'].v)}</td><td style="${tdc}${gE}font-weight:bold;font-size:18px;color:${VER};background:#E2F2E8;">${F(V.total)}</td></tr></tbody></table></div></div>
         <p style="font-size:11px;color:var(--cor-texto-secundario);margin-top:8px;text-transform:none;">Fardos inteiros (12 un). Vendido = estoque inicial + entradas - estoque final (passe o mouse sobre o número para ver a conta). * = parte do período ainda sem cálculo.</p>`;
     } else {
       const lin = CERV_LOJAS.map(d => { const c = ult[d.id];
