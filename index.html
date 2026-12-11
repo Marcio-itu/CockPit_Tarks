@@ -6012,8 +6012,8 @@
     hit.rows.slice(hit.hi + 1).forEach(r => {
       const loja = String(r[cl] == null ? '' : r[cl]).replace(/\s+/g, ' ').trim(), data = cervIso(r[cd]); if (!loja || !data) return;
       const fx = /^CX|CAIXA|FARDO/.test(promoNorm(cu >= 0 ? r[cu] : '')) ? PROMO_FARDO : 1, a = num(r[c269]), b = c350 >= 0 ? num(r[c350]) : null;
-      if (a == null && b == null) return;
-      linhas.push({ loja, data, resp: String(cr >= 0 ? r[cr] || '' : '').trim(), q269: a == null ? null : a * fx, q350: b == null ? null : b * fx });
+      // Linha com loja e data e quantidade em branco ou "-" = estoque zerado (contagem 0), não ausência de contagem.
+      linhas.push({ loja, data, resp: String(cr >= 0 ? r[cr] || '' : '').trim(), q269: (a == null ? 0 : a) * fx, q350: (b == null ? 0 : b) * fx });
     });
     if (!linhas.length) return { msg: file.name + ': reconheci a planilha de estoque Tarks Beer, mas não achei linhas com loja, data e quantidade' };
     const g = cervGuarda(linhas, file.name), pend = cervPendencias().length;
@@ -6093,7 +6093,7 @@
       ${pend.map((x, i) => `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:6px 0;border-top:1px dashed #E6D3A0;margin-top:6px;"><span style="flex:1 1 280px;"><strong>${esc(x.p.loja)}</strong> · ${x.rot} · ${cervSemOrd(x.p.slot)} · ${F(x.q.ini)} → ${F(x.q.fim)} fardos (+${F(x.q.fim - x.q.ini)})${x.q.st === 'conf' ? ` <em style="color:#C0392B;">· entrada informada (${F(x.q.ent)}) não explica a alta: confira a quantidade ou a contagem</em>` : ''}</span><input type="number" min="0" step="1" id="cerv-e-${i}" placeholder="fardos que entraram" style="width:150px;padding:6px;border:1px solid #CCC;border-radius:4px;"><button type="button" data-cerv-ent="${i}" style="padding:6px 10px;border:none;border-radius:4px;background:#1E7B4A;color:#fff;font-weight:bold;cursor:pointer;">Salvar entrada</button><button type="button" data-cerv-nao="${i}" style="padding:6px 10px;border:1px solid #B9770E;border-radius:4px;background:#fff;color:#B9770E;cursor:pointer;">Não teve entrada</button></div>`).join('')}</div>` : '';
     const comPer = V.L.length > 0, ult = {};
     CC.slice().sort((a, b) => a.data.localeCompare(b.data)).forEach(c => { ult[c.ch] = c; });
-    const aviso = comPer ? '' : `<p style="font-size:13px;color:var(--cor-texto-secundario);text-transform:none;margin:10px 0 0;">${cervPeriodos().length ? 'Nenhuma contagem fecha esta semana. Abaixo, a última contagem de cada loja.' : 'Ponto de partida carregado. As vendas aparecem a partir da próxima planilha, que fecha a semana. Abaixo, o estoque contado.'}</p>`;
+    const aviso = comPer ? '' : `<p style="font-size:13px;color:var(--cor-texto-secundario);text-transform:none;margin:10px 0 0;">${cervPeriodos().length ? 'Nenhuma contagem fecha esta semana. Abaixo, a última contagem de cada loja.' : 'Primeira contagem carregada (estoque inicial). O giro = estoque inicial + entradas − estoque final e aparece assim que a próxima planilha fechar a semana.'}</p>`;
     // Visão única: só o giro (vendido) do período escolhido no seletor, 269 ml e 350 ml lado a lado, em tons de verde.
     const q = (c, k) => c ? cervFd(c['q' + k]) : null, sm = k => CERV_LOJAS.reduce((n, d) => n + (q(ult[d.id], k) || 0), 0);
     const FUN = ['#CDEBD6', '#E6F5EA'], VER = '#1F6B43', gE = 'border-left:2px solid #fff;', tdc = 'padding:9px 10px;text-align:center;border-bottom:1px solid #EEF0EF;';
@@ -6113,7 +6113,7 @@
     } else {
       const lin = CERV_LOJAS.map(d => { const c = ult[d.id];
         return `<tr><td style="${tdc}text-align:left;font-weight:bold;">${esc(d.nome)}${c ? '' : '<div style="font-weight:normal;font-size:11px;color:#888;">sem contagem</div>'}</td><td style="${tdc}${gE}font-weight:bold;font-size:16px;color:${VER};">${F(q(c, '269'))}</td><td style="${tdc}${gE}font-weight:bold;font-size:16px;color:${VER};">${F(q(c, '350'))}</td></tr>`; }).join('');
-      corpoTudo = `<div style="margin-top:12px;border:1px solid #DDE7E0;border-radius:8px;overflow:hidden;"><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr><th style="padding:9px 10px;text-align:left;font-size:11px;text-transform:uppercase;color:var(--cor-texto-secundario);">Estoque contado (fardos)</th>${hd('Tarks Beer 269 ml', 0, gE)}${hd('Tarks Beer 350 ml', 1, gE)}</tr></thead><tbody>${lin}
+      corpoTudo = `<div style="margin-top:12px;border:1px solid #DDE7E0;border-radius:8px;overflow:hidden;"><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr><th style="padding:9px 10px;text-align:left;font-size:11px;text-transform:uppercase;color:var(--cor-texto-secundario);">Estoque inicial (fardos)</th>${hd('Tarks Beer 269 ml', 0, gE)}${hd('Tarks Beer 350 ml', 1, gE)}</tr></thead><tbody>${lin}
         <tr style="background:#F1F6F3;"><td style="${tdc}text-align:left;font-weight:bold;">TOTAL DAS 5 LOJAS</td><td style="${tdc}${gE}font-weight:bold;font-size:16px;color:${VER};">${F(sm('269'))}</td><td style="${tdc}${gE}font-weight:bold;font-size:16px;color:${VER};">${F(sm('350'))}</td></tr></tbody></table></div></div>`;
     }
     return `<div class="card" id="cerv-card" style="border-left:4px solid #1F7A4D;"><h2>Giro Tarks Beer · Tenda <span style="color:#1F7A4D;margin-left:6px;">${esc(cervPerRot().toUpperCase())}</span></h2><p style="font-size:12px;color:var(--cor-texto-secundario);margin-top:4px;text-transform:none;">Lojas monitoradas (Amoreiras, Ceasa Campinas, Indaiatuba, Aviação e Quietude, em Praia Grande); as demais lojas da planilha são desconsideradas. Para o Tenda, o estoque da Tarks Beer vem só desta planilha.</p>${ent}${V.L.length ? '' : aviso}${corpoTudo}</div>`;
