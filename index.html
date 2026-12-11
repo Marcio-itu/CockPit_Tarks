@@ -6091,41 +6091,29 @@
     const comPer = V.L.length > 0, ult = {};
     CC.slice().sort((a, b) => a.data.localeCompare(b.data)).forEach(c => { ult[c.ch] = c; });
     const aviso = comPer ? '' : `<p style="font-size:13px;color:var(--cor-texto-secundario);text-transform:none;margin:10px 0 0;">${cervPeriodos().length ? 'Nenhuma contagem fecha esta semana. Abaixo, a última contagem de cada loja.' : 'Ponto de partida carregado. As vendas aparecem a partir da próxima planilha, que fecha a semana. Abaixo, o estoque contado.'}</p>`;
-    // Visão única: o giro (vendido) de cada semana em destaque, 269 ml e 350 ml lado a lado, em tons de verde.
+    // Visão única: só o giro (vendido) do período escolhido no seletor, 269 ml e 350 ml lado a lado, em tons de verde.
     const q = (c, k) => c ? cervFd(c['q' + k]) : null, sm = k => CERV_LOJAS.reduce((n, d) => n + (q(ult[d.id], k) || 0), 0);
-    const COR = ['#1F7A4D', '#5BAA7C'], FUN = ['#CDEBD6', '#E6F5EA'], VER = '#1F6B43';
-    const mesRef = promoModo === 'semana' && /^\d{4}-/.test(promoSemSel || '') ? promoSemMes(promoSemSel) : promoMesAtivo();
-    const noEsc = sl => promoModo === 'acum' ? true : promoModo === 'dias' ? (!!promoDe && !!promoAte && promoSomaDias(sl, 6) >= promoDe && sl <= promoAte) : promoSemMes(sl) === mesRef;
-    const slots = cervSlots().filter(noEsc).sort(), ps = cervPeriodos();
-    const matriz = slots.length > 0, multi = slots.length > 1;
-    const semN = sl => { const m = String(promoSemRot(sl, false)).match(/(\d+)\s*$/); return m ? 'Semana ' + m[1] : 'Semana'; };
-    const semMes = sl => { const m = String(promoSemRot(sl, true)).match(/·\s*(.*)$/); return m ? m[1] : ''; };
-    const cel = (ch, sl, k) => { const p = ps.find(x => x.ch === ch && x.slot === sl); if (!p) return { t: '-' }; const o = p.prod[k];
-      if (o.st === 'ok') return { v: o.v, t: F(o.v) + (p.nSem > 1 ? ' *' : ''), tip: `inicial ${F(o.ini)} + entradas ${F(o.ent || 0)} - final ${F(o.fim)}${p.nSem > 1 ? ' (período de ' + p.nSem + ' semanas)' : ''}` };
-      return { t: o.st === 'pend' ? 'entrada?' : o.st === 'conf' ? 'conferir' : '-', aviso: o.st === 'pend' || o.st === 'conf' }; };
-    const gE = 'border-left:2px solid #fff;', tdc = 'padding:8px 10px;text-align:center;border-bottom:1px solid #EEF0EF;';
+    const FUN = ['#CDEBD6', '#E6F5EA'], VER = '#1F6B43', gE = 'border-left:2px solid #fff;', tdc = 'padding:9px 10px;text-align:center;border-bottom:1px solid #EEF0EF;';
+    const matriz = cervPeriodos().length > 0, byId = {}; V.L.forEach(l => { byId[l.ch] = l; });
+    const hd = (t, j, ex) => `<th style="padding:9px 10px;text-align:center;background:${FUN[j]};color:${VER};font-size:12px;text-transform:uppercase;${ex || ''}">${t}</th>`;
     let corpoTudo;
     if (matriz) {
-      const nCol = slots.length + (multi ? 1 : 0);
-      const cab2 = k => slots.map((sl, n) => `<th style="padding:6px 10px;text-align:center;white-space:nowrap;font-size:11px;background:${FUN[k]};color:${VER};${n === 0 ? gE : ''}${promoModo === 'semana' && sl === promoSemSel ? 'border-bottom:3px solid ' + COR[0] + ';' : 'border-bottom:3px solid transparent;'}">${semN(sl)}${promoModo === 'acum' || promoModo === 'dias' ? `<div style="font-weight:normal;font-size:10px;">${esc(semMes(sl))}</div>` : ''}</th>`).join('') + (multi ? `<th style="padding:6px 10px;text-align:center;font-size:11px;background:${FUN[k]};color:${VER};border-bottom:3px solid transparent;">Total</th>` : '');
-      const lin = CERV_LOJAS.map(d => {
-        const cs = k => { let tot = 0, tem = false; const h = slots.map((sl, n) => { const c = cel(d.id, sl, k); if (c.v != null) { tot += c.v; tem = true; }
-          return `<td title="${esc(c.tip || '')}" style="${tdc}${n === 0 ? gE : ''}${c.v != null ? `font-weight:bold;font-size:16px;color:${VER};` : c.aviso ? 'font-size:11px;color:#B9770E;' : 'color:#aaa;'}">${c.t}</td>`; }).join('');
-          return h + (multi ? `<td style="${tdc}font-weight:bold;font-size:16px;color:${VER};background:#F6FBF8;">${tem ? F(tot) : '-'}</td>` : ''); };
-        return `<tr><td style="${tdc}text-align:left;font-weight:bold;">${esc(d.nome)}</td>${cs('269')}${cs('350')}</tr>`; }).join('');
-      const ft = k => { let g = 0; const h = slots.map((sl, n) => { const t = CERV_LOJAS.reduce((a, d) => a + (cel(d.id, sl, k).v || 0), 0); g += t; return `<td style="${tdc}${n === 0 ? gE : ''}font-weight:bold;font-size:16px;color:${VER};">${F(t)}</td>`; }).join(''); return h + (multi ? `<td style="${tdc}font-weight:bold;font-size:16px;color:${VER};background:#E2F2E8;">${F(g)}</td>` : ''); };
-      corpoTudo = `<div style="margin-top:12px;border:1px solid #DDE7E0;border-radius:8px;overflow:hidden;"><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead>
-        <tr><th rowspan="2" style="padding:8px 10px;text-align:left;font-size:11px;text-transform:uppercase;vertical-align:bottom;color:var(--cor-texto-secundario);">Giro por semana (fardos)</th><th colspan="${nCol}" style="padding:7px 10px;text-align:center;background:${FUN[0]};color:${VER};font-size:12px;text-transform:uppercase;">Tarks Beer 269 ml</th><th colspan="${nCol}" style="padding:7px 10px;text-align:center;background:${FUN[1]};color:${VER};font-size:12px;text-transform:uppercase;${gE}">Tarks Beer 350 ml</th></tr>
-        <tr>${cab2(0)}${cab2(1)}</tr></thead><tbody>${lin}
-        <tr style="background:#F1F6F3;"><td style="${tdc}text-align:left;font-weight:bold;">TOTAL DAS 5 LOJAS</td>${ft('269')}${ft('350')}</tr></tbody></table></div></div>
-        <p style="font-size:11px;color:var(--cor-texto-secundario);margin-top:8px;text-transform:none;">Fardos inteiros (12 un). Giro = estoque inicial + entradas - estoque final (passe o mouse sobre o número para ver). * = período de mais de uma semana.</p>`;
+      const cel = (a, j) => { if (!a) return `<td style="${tdc}${gE}color:#aaa;">-</td>`;
+        const bad = a.pend ? 'entrada?' : a.conf ? 'conferir' : '';
+        if (!a.ok) return `<td style="${tdc}${gE}font-size:11px;color:${bad ? '#B9770E' : '#aaa'};">${bad || '-'}</td>`;
+        return `<td title="${esc('inicial ' + F(a.ini) + ' + entradas - final ' + F(a.fim))}" style="${tdc}${gE}font-weight:bold;font-size:18px;color:${VER};">${F(a.v)}${bad ? ` <span title="parte do período sem cálculo (${bad})" style="color:#B9770E;font-size:12px;">*</span>` : ''}</td>`; };
+      const lin = CERV_LOJAS.map(d => { const l = byId[d.id];
+        return `<tr><td style="${tdc}text-align:left;font-weight:bold;">${esc(d.nome)}${l && l.nSem > 1 ? `<div style="font-weight:normal;font-size:11px;color:#B9770E;">período de ${l.nSem} semanas</div>` : ''}</td>${cel(l ? l.prod['269'] : null, 0)}${cel(l ? l.prod['350'] : null, 1)}</tr>`; }).join('');
+      corpoTudo = `<div style="margin-top:12px;border:1px solid #DDE7E0;border-radius:8px;overflow:hidden;"><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr><th style="padding:9px 10px;text-align:left;font-size:11px;text-transform:uppercase;color:var(--cor-texto-secundario);">Vendido no período (fardos)</th>${hd('Tarks Beer 269 ml', 0, gE)}${hd('Tarks Beer 350 ml', 1, gE)}</tr></thead><tbody>${lin}
+        <tr style="background:#F1F6F3;"><td style="${tdc}text-align:left;font-weight:bold;">TOTAL DAS 5 LOJAS</td><td style="${tdc}${gE}font-weight:bold;font-size:18px;color:${VER};">${F(V.T['269'].v)}</td><td style="${tdc}${gE}font-weight:bold;font-size:18px;color:${VER};">${F(V.T['350'].v)}</td></tr></tbody></table></div></div>
+        <p style="font-size:11px;color:var(--cor-texto-secundario);margin-top:8px;text-transform:none;">Fardos inteiros (12 un). Vendido = estoque inicial + entradas - estoque final (passe o mouse sobre o número para ver a conta). * = parte do período ainda sem cálculo.</p>`;
     } else {
       const lin = CERV_LOJAS.map(d => { const c = ult[d.id];
         return `<tr><td style="${tdc}text-align:left;font-weight:bold;">${esc(d.nome)}${c ? '' : '<div style="font-weight:normal;font-size:11px;color:#888;">sem contagem</div>'}</td><td style="${tdc}${gE}font-weight:bold;font-size:16px;color:${VER};">${F(q(c, '269'))}</td><td style="${tdc}${gE}font-weight:bold;font-size:16px;color:${VER};">${F(q(c, '350'))}</td></tr>`; }).join('');
-      corpoTudo = `<div style="margin-top:12px;border:1px solid #DDE7E0;border-radius:8px;overflow:hidden;"><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr><th style="padding:8px 10px;text-align:left;font-size:11px;text-transform:uppercase;color:var(--cor-texto-secundario);">Estoque contado (fardos)</th><th style="padding:8px 10px;text-align:center;background:${FUN[0]};color:${VER};font-size:12px;text-transform:uppercase;${gE}">Tarks Beer 269 ml</th><th style="padding:8px 10px;text-align:center;background:${FUN[1]};color:${VER};font-size:12px;text-transform:uppercase;${gE}">Tarks Beer 350 ml</th></tr></thead><tbody>${lin}
+      corpoTudo = `<div style="margin-top:12px;border:1px solid #DDE7E0;border-radius:8px;overflow:hidden;"><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr><th style="padding:9px 10px;text-align:left;font-size:11px;text-transform:uppercase;color:var(--cor-texto-secundario);">Estoque contado (fardos)</th>${hd('Tarks Beer 269 ml', 0, gE)}${hd('Tarks Beer 350 ml', 1, gE)}</tr></thead><tbody>${lin}
         <tr style="background:#F1F6F3;"><td style="${tdc}text-align:left;font-weight:bold;">TOTAL DAS 5 LOJAS</td><td style="${tdc}${gE}font-weight:bold;font-size:16px;color:${VER};">${F(sm('269'))}</td><td style="${tdc}${gE}font-weight:bold;font-size:16px;color:${VER};">${F(sm('350'))}</td></tr></tbody></table></div></div>`;
     }
-    return `<div class="card" id="cerv-card" style="border-left:4px solid #1F7A4D;"><h2>Giro Tarks Beer · Tenda</h2><p style="font-size:12px;color:var(--cor-texto-secundario);margin-top:4px;text-transform:none;">Lojas monitoradas (Amoreiras, Ceasa Campinas, Indaiatuba, Aviação e Quietude, em Praia Grande); as demais lojas da planilha são desconsideradas. <strong>${esc(cervPerRot())}</strong>. Para o Tenda, o estoque da Tarks Beer vem só desta planilha.</p>${ent}${matriz ? '' : aviso}${corpoTudo}</div>`;
+    return `<div class="card" id="cerv-card" style="border-left:4px solid #1F7A4D;"><h2>Giro Tarks Beer · Tenda <span style="color:#1F7A4D;margin-left:6px;">${esc(cervPerRot().toUpperCase())}</span></h2><p style="font-size:12px;color:var(--cor-texto-secundario);margin-top:4px;text-transform:none;">Lojas monitoradas (Amoreiras, Ceasa Campinas, Indaiatuba, Aviação e Quietude, em Praia Grande); as demais lojas da planilha são desconsideradas. Para o Tenda, o estoque da Tarks Beer vem só desta planilha.</p>${ent}${V.L.length ? '' : aviso}${corpoTudo}</div>`;
   }
   function cervLigar(c) {
     const pend = cervPendencias(), C = cervBase();
