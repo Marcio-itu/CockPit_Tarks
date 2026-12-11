@@ -5973,11 +5973,16 @@
   // Estado.promo.cerv = { contagens: [{ id, loja, ch, data, q269, q350, resp, arquivo, em }], entradas: { 'chaveLoja|segundaDaSemana': { e269, e350 } } }
   // ═══════════════════════════════════════════════════════════════
   const CERV_PRODS = [['269', '269 ml'], ['350', '350 ml']];
+  // Lojas monitoradas (as demais lojas da planilha são desconsideradas). rx reconhece o nome que vem da Pacto.
+  const CERV_LOJAS = [{ id: 'AMOREIRAS', nome: 'Tenda Atacadista – Amoreiras', rx: /AMOREIRAS/ }, { id: 'CEASA', nome: 'Tenda Atacadista – Ceasa Campinas', rx: /CEASA/ }, { id: 'INDAIATUBA', nome: 'Tenda Atacadista – Indaiatuba', rx: /INDAIATUBA/ },
+    { id: 'AVIACAO', nome: 'Tenda Atacadista – Aviação – Praia Grande', rx: /AVIACAO|GUILHERMINA/ }, { id: 'QUIETUDE', nome: 'Tenda Atacadista – Quietude – Praia Grande', rx: /QUIETUDE/ }];
+  const cervLoja = nome => { const n = promoNorm(nome); return CERV_LOJAS.find(l => l.rx.test(n)) || null; };
+  const cervContagens = () => cervBase().contagens.filter(c => cervLoja(c.loja)).map(c => Object.assign({}, c, { ch: cervLoja(c.loja).id }));
   function cervBase() { const P = promoBase(); if (!P.cerv || typeof P.cerv !== 'object') P.cerv = {}; if (!Array.isArray(P.cerv.contagens)) P.cerv.contagens = []; if (!P.cerv.entradas || typeof P.cerv.entradas !== 'object') P.cerv.entradas = {}; return P.cerv; }
   const cervSlot = iso => promoSomaDias(promoSegundaDe(iso), -7); // segunda-feira da semana que essa contagem encerra
   const cervFd = un => un == null || isNaN(un) ? null : Math.round(un / PROMO_FARDO);
-  const cervTem = () => cervBase().contagens.length > 0;
-  const cervCorte = () => { const ds = cervBase().contagens.map(c => c.data).filter(Boolean).sort(); return ds.length ? promoSegundaDe(ds[0]) : ''; };
+  const cervTem = () => cervContagens().length > 0;
+  const cervCorte = () => { const ds = cervContagens().map(c => c.data).filter(Boolean).sort(); return ds.length ? promoSegundaDe(ds[0]) : ''; };
   const cervEhTenda = x => /TENDA/.test(promoNorm((x.redeNome || '') + ' ' + (x.rede || '') + ' ' + (x.lojaRel || '')));
   function cervIso(v) {
     if (v instanceof Date && !isNaN(v)) { const d = new Date(v.getTime() + 12 * 3600e3); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
@@ -6008,7 +6013,7 @@
     if (!linhas.length) return { msg: file.name + ': reconheci a planilha de estoque Tarks Beer, mas não achei linhas com loja, data e quantidade' };
     const g = cervGuarda(linhas, file.name), pend = cervPendencias().length;
     const dts = [...new Set(linhas.map(x => x.data))].sort().map(promoDataBR).join(', ');
-    return { msg: 'Estoque Tarks Beer (Tenda): ' + g.lojas + ' loja(s), contagem de ' + dts
+    return { msg: 'Estoque Tarks Beer (Tenda): ' + g.lojas + ' loja(s) monitorada(s)' + (g.ignoradas ? ' (' + g.ignoradas + ' linha(s) de outras lojas desconsideradas)' : '') + ', contagem de ' + dts
       + (g.comAnterior ? '. Encerra a semana de ' + promoDataBR(g.slot) + ' a ' + promoDataBR(promoSomaDias(g.slot, 6)) + ' em ' + g.comAnterior + ' loja(s)' : '')
       + (g.inicial ? (g.comAnterior ? '; ' : '. ') + g.inicial + ' loja(s) sem contagem anterior (ponto de partida, sem venda ainda)' : '')
       + (g.subst ? '. ' + g.subst + ' contagem(ns) da mesma loja e semana foram atualizadas' : '')
@@ -6016,21 +6021,22 @@
   }
   function cervGuarda(linhas, arquivo) {
     const C = cervBase(); let subst = 0, comAnterior = 0, inicial = 0, slot = '';
-    const lojas = new Set();
+    const lojas = new Set(); let ignoradas = 0;
     linhas.forEach(x => {
-      const ch = promoChaveLoja(x.loja), sl = cervSlot(x.data); slot = sl > slot ? sl : slot; lojas.add(ch);
-      const n = { id: 'cv' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), loja: x.loja, ch, data: x.data, q269: x.q269, q350: x.q350, resp: x.resp, arquivo, em: new Date().toISOString() };
-      const i = C.contagens.findIndex(c => c.ch === ch && cervSlot(c.data) === sl);
+      const lj = cervLoja(x.loja); if (!lj) { ignoradas++; return; }
+      const ch = lj.id, sl = cervSlot(x.data); slot = sl > slot ? sl : slot; lojas.add(ch);
+      const n = { id: 'cv' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), loja: lj.nome, ch, data: x.data, q269: x.q269, q350: x.q350, resp: x.resp, arquivo, em: new Date().toISOString() };
+      const i = C.contagens.findIndex(c => cervLoja(c.loja) && cervLoja(c.loja).id === ch && cervSlot(c.data) === sl);
       if (i >= 0) { C.contagens[i] = n; subst++; } // mesma loja e mesma semana: a contagem nova substitui a antiga
       else C.contagens.push(n);
-      if (C.contagens.some(c => c.ch === ch && cervSlot(c.data) < sl)) comAnterior++; else inicial++;
+      if (C.contagens.some(c => cervLoja(c.loja) && cervLoja(c.loja).id === ch && cervSlot(c.data) < sl)) comAnterior++; else inicial++;
     });
     try { salvarEstado(); } catch (e) { /* ignora */ }
-    return { lojas: lojas.size, subst, comAnterior, inicial, slot };
+    return { lojas: lojas.size, subst, comAnterior, inicial, slot, ignoradas };
   }
   // Períodos: um por par de contagens consecutivas da mesma loja.
   function cervPeriodos() {
-    const C = cervBase(), por = {}; C.contagens.forEach(c => (por[c.ch] = por[c.ch] || []).push(c));
+    const C = cervBase(), por = {}; cervContagens().forEach(c => (por[c.ch] = por[c.ch] || []).push(c));
     const out = [];
     Object.keys(por).forEach(ch => {
       const l = por[ch].slice().sort((a, b) => a.data.localeCompare(b.data));
@@ -6045,7 +6051,7 @@
           else { v = ini + (ent || 0) - fim; if (v < 0) { st = 'conf'; v = null; } }
           prod[k] = { ini, fim, ent, st, v };
         });
-        out.push({ ch, loja: B.loja, slot, nSem, dA: A.data, dB: B.data, prod });
+        out.push({ ch, loja: cervLoja(B.loja).nome, slot, nSem, dA: A.data, dB: B.data, prod });
       }
     });
     return out;
@@ -6060,38 +6066,41 @@
       const l = lojas[p.ch] = lojas[p.ch] || { ch: p.ch, nome: p.loja, nSem: 0, prod: {} }; l.nSem += p.nSem; l.nome = p.loja;
       CERV_PRODS.forEach(([k]) => { const q = p.prod[k], a = l.prod[k] = l.prod[k] || { ini: q.ini, fim: q.fim, v: 0, ok: 0, pend: 0, conf: 0, ver: 0 }; a.fim = q.fim; if (q.st === 'ok') { a.v += q.v; a.ok++; } else a[q.st]++; });
     });
-    const L = Object.values(lojas).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true })), T = {};
+    const L = CERV_LOJAS.map(d => lojas[d.id]).filter(Boolean), T = {};
     CERV_PRODS.forEach(([k]) => { const s = f => L.reduce((n, l) => n + (f(l.prod[k]) || 0), 0); T[k] = { ini: s(a => a.ini), fim: s(a => a.fim), v: s(a => a.v) }; });
     L.forEach(l => { l.total = CERV_PRODS.reduce((n, [k]) => n + l.prod[k].v, 0); });
     return { L, T, total: CERV_PRODS.reduce((n, [k]) => n + T[k].v, 0) };
   }
   function cervHTML() {
-    const C = cervBase(); if (!C.contagens.length) return '';
+    const C = cervBase(), CC = cervContagens(); if (!CC.length) return '';
     const V = cervVisao(), pend = cervPendencias(), th = 'padding:7px 8px;text-align:center;white-space:nowrap;', td = 'padding:7px 8px;text-align:center;border-bottom:1px solid #EEF0EF;';
-    const F = n => n == null ? '-' : promoFmt(n);
+    const F = n => n == null ? '-' : promoFmt(n), COR = ['#1F7A4D', '#2980B9'];
     const cx = (rot, val, sub, cor) => `<div style="flex:1;min-width:130px;padding:12px 8px;background:#F8F9FA;border-radius:6px;text-align:center;border-top:4px solid ${cor};"><div style="font-size:11px;color:var(--cor-texto-secundario);text-transform:uppercase;">${rot}</div><div style="font-size:26px;font-weight:bold;">${val}</div><div style="font-size:11px;color:var(--cor-texto-secundario);">${sub}</div></div>`;
     const ent = pend.length ? `<div style="margin:12px 0 0;padding:10px 12px;background:#FFF6D6;border-left:5px solid #B9770E;border-radius:6px;text-transform:none;font-size:13px;"><strong>Teve entrada de estoque?</strong> O estoque abaixo ficou maior que o da contagem anterior. Informe quantos fardos entraram para eu calcular o vendido (anterior + entrada − nova).
       ${pend.map((x, i) => `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:6px 0;border-top:1px dashed #E6D3A0;margin-top:6px;"><span style="flex:1 1 280px;"><strong>${esc(x.p.loja)}</strong> · ${x.rot} · semana de ${promoDataBR(x.p.slot)} · ${F(x.q.ini)} → ${F(x.q.fim)} fardos (+${F(x.q.fim - x.q.ini)})${x.q.st === 'conf' ? ` <em style="color:#C0392B;">· entrada informada (${F(x.q.ent)}) não explica a alta: confira a quantidade ou a contagem</em>` : ''}</span><input type="number" min="0" step="1" id="cerv-e-${i}" placeholder="fardos que entraram" style="width:150px;padding:6px;border:1px solid #CCC;border-radius:4px;"><button type="button" data-cerv-ent="${i}" style="padding:6px 10px;border:none;border-radius:4px;background:#1E7B4A;color:#fff;font-weight:bold;cursor:pointer;">Salvar entrada</button><button type="button" data-cerv-nao="${i}" style="padding:6px 10px;border:1px solid #B9770E;border-radius:4px;background:#fff;color:#B9770E;cursor:pointer;">Não teve entrada</button></div>`).join('')}</div>` : '';
     const comPer = V.L.length > 0, ult = {};
-    C.contagens.slice().sort((a, b) => a.data.localeCompare(b.data)).forEach(c => { ult[c.ch] = c; });
-    const U = Object.values(ult).sort((a, b) => a.loja.localeCompare(b.loja, 'pt-BR', { numeric: true }));
+    CC.slice().sort((a, b) => a.data.localeCompare(b.data)).forEach(c => { ult[c.ch] = c; });
     const aviso = comPer ? '' : `<p style="font-size:13px;color:var(--cor-texto-secundario);text-transform:none;margin:10px 0 0;">${cervPeriodos().length ? 'Nenhuma contagem fecha ' + esc(promoPerTxt()) + '. Abaixo, a última contagem de cada loja.' : 'Ponto de partida carregado. As vendas aparecem a partir da próxima planilha, que fecha a semana. Abaixo, o estoque contado.'}</p>`;
-    const bloco = ([k, rot], cor) => {
-      let corpo;
-      if (comPer) {
-        const T = V.T[k], lin = V.L.map(l => { const a = l.prod[k], bad = a.pend ? 'entrada?' : a.conf ? '⚠ conferir' : a.ver ? 'verificando' : ''; return `<tr><td style="${td}text-align:left;font-weight:bold;">${esc(l.nome)}${l.nSem > 1 ? `<div style="font-weight:normal;font-size:11px;color:#B9770E;">período de ${l.nSem} semanas</div>` : ''}</td><td style="${td}">${F(a.ini)}</td><td style="${td}">${F(a.fim)}</td><td style="${td}font-weight:bold;font-size:16px;${bad && !a.ok ? 'color:#B9770E;font-size:12px;' : ''}">${a.ok ? F(a.v) + (bad ? ` <span title="parte do período sem cálculo (${bad})" style="color:#B9770E;">*</span>` : '') : (bad || '-')}</td></tr>`; }).join('');
-        corpo = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0;">${cx('Vendido', F(T.v), 'fardos no período', cor)}${cx('Estoque inicial', F(T.ini), 'fardos', '#2980B9')}${cx('Estoque final', F(T.fim), 'fardos', '#8E44AD')}${cx('Lojas', V.L.length, 'com contagem', '#8A9AA5')}</div>
-          <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#F8F9FA;font-size:11px;text-transform:uppercase;"><th style="${th}text-align:left;">Loja</th><th style="${th}">Estoque inicial</th><th style="${th}">Estoque final</th><th style="${th}">Vendido</th></tr></thead><tbody>${lin}
-          <tr style="background:#EAF1EE;font-weight:bold;"><td style="${td}text-align:left;">TENDA · total da rede</td><td style="${td}">${F(T.ini)}</td><td style="${td}">${F(T.fim)}</td><td style="${td}font-size:16px;">${F(T.v)}</td></tr></tbody></table></div>`;
-      } else {
-        const q = c => cervFd(c['q' + k]), tot = U.reduce((n, c) => n + (q(c) || 0), 0);
-        corpo = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0;">${cx('Estoque contado', F(tot), 'fardos', cor)}${cx('Lojas', U.length, 'com contagem', '#8A9AA5')}</div>
-          <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#F8F9FA;font-size:11px;text-transform:uppercase;"><th style="${th}text-align:left;">Loja</th><th style="${th}">Contagem</th><th style="${th}">Estoque (fardos)</th></tr></thead><tbody>${U.map(c => `<tr><td style="${td}text-align:left;font-weight:bold;">${esc(c.loja)}</td><td style="${td}">${promoDataBR(c.data)}</td><td style="${td}font-weight:bold;font-size:16px;">${F(q(c))}</td></tr>`).join('')}
-          <tr style="background:#EAF1EE;font-weight:bold;"><td style="${td}text-align:left;">TENDA · total da rede</td><td style="${td}"></td><td style="${td}font-size:16px;">${F(tot)}</td></tr></tbody></table></div>`;
-      }
-      return `<div class="card" style="border-left:4px solid ${cor};"><h2>Tenda · Tarks Beer ${rot}</h2>${corpo}${comPer ? '<p style="font-size:11px;color:var(--cor-texto-secundario);margin-top:6px;text-transform:none;">Fardos inteiros (12 un). Vendido = estoque inicial + entradas − estoque final; a contagem da semana anterior é o inicial. * = parte do período ainda sem cálculo.</p>' : ''}</div>`;
-    };
-    return `<div class="card" id="cerv-card" style="border-left:4px solid #1F7A4D;"><h2>Giro Tarks Beer · Tenda</h2><p style="font-size:12px;color:var(--cor-texto-secundario);margin-top:4px;text-transform:none;">Contagem de estoque da Pacto. Período: <strong>${esc(promoPerTxt())}</strong>. Para o Tenda, o estoque da Tarks Beer vem só desta planilha. Cada produto tem o seu bloco abaixo.</p>${ent}${aviso}</div>${bloco(CERV_PRODS[0], '#1F7A4D')}${bloco(CERV_PRODS[1], '#2980B9')}`;
+    const bar = (t, cor) => `border-left:3px solid ${cor};`;
+    let corpo;
+    if (comPer) {
+      const byId = {}; V.L.forEach(l => { byId[l.ch] = l; });
+      const lin = CERV_LOJAS.map(d => { const l = byId[d.id];
+        return CERV_PRODS.map(([k, rot], j) => { const a = l ? l.prod[k] : null, bad = a ? (a.pend ? 'entrada?' : a.conf ? '⚠ conferir' : a.ver ? 'verificando' : '') : '';
+          return `<tr>${j ? '' : `<td rowspan="2" style="${td}text-align:left;font-weight:bold;vertical-align:middle;">${esc(d.nome)}${l && l.nSem > 1 ? `<div style="font-weight:normal;font-size:11px;color:#B9770E;">período de ${l.nSem} semanas</div>` : ''}${l ? '' : '<div style="font-weight:normal;font-size:11px;color:#888;">sem contagem neste período</div>'}</td>`}<td style="${td}${bar(0, COR[j])}font-weight:bold;">${rot}</td><td style="${td}">${a ? F(a.ini) : '-'}</td><td style="${td}">${a ? F(a.fim) : '-'}</td><td style="${td}font-weight:bold;font-size:16px;${a && bad && !a.ok ? 'color:#B9770E;font-size:12px;' : ''}">${a ? (a.ok ? F(a.v) + (bad ? ` <span title="parte do período sem cálculo (${bad})" style="color:#B9770E;">*</span>` : '') : (bad || '-')) : '-'}</td></tr>`; }).join(''); }).join('');
+      const tot = CERV_PRODS.map(([k, rot], j) => `<tr style="background:#EAF1EE;font-weight:bold;">${j ? '' : `<td rowspan="2" style="${td}text-align:left;vertical-align:middle;">TOTAL DAS 5 LOJAS</td>`}<td style="${td}${bar(0, COR[j])}">${rot}</td><td style="${td}">${F(V.T[k].ini)}</td><td style="${td}">${F(V.T[k].fim)}</td><td style="${td}font-size:16px;">${F(V.T[k].v)}</td></tr>`).join('');
+      corpo = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0;">${cx('Tarks Beer 269 ml', F(V.T['269'].v), 'fardos vendidos', COR[0])}${cx('Tarks Beer 350 ml', F(V.T['350'].v), 'fardos vendidos', COR[1])}${cx('Total vendido', F(V.total), 'fardos · ' + V.L.length + ' loja(s) com contagem', '#8E44AD')}</div>
+        <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#F8F9FA;font-size:11px;text-transform:uppercase;"><th style="${th}text-align:left;">Loja</th><th style="${th}">Produto</th><th style="${th}">Estoque inicial</th><th style="${th}">Estoque final</th><th style="${th}">Vendido</th></tr></thead><tbody>${lin}${tot}</tbody></table></div>
+        <p style="font-size:11px;color:var(--cor-texto-secundario);margin-top:6px;text-transform:none;">Fardos inteiros (12 un). Vendido = estoque inicial + entradas − estoque final; a contagem da semana anterior é o inicial. * = parte do período ainda sem cálculo.</p>`;
+    } else {
+      const q = (c, k) => c ? cervFd(c['q' + k]) : null, sm = k => CERV_LOJAS.reduce((n, d) => n + (q(ult[d.id], k) || 0), 0);
+      const lin = CERV_LOJAS.map(d => { const c = ult[d.id];
+        return CERV_PRODS.map(([k, rot], j) => `<tr>${j ? '' : `<td rowspan="2" style="${td}text-align:left;font-weight:bold;vertical-align:middle;">${esc(d.nome)}${c ? '' : '<div style="font-weight:normal;font-size:11px;color:#888;">sem contagem</div>'}</td><td rowspan="2" style="${td}vertical-align:middle;">${c ? promoDataBR(c.data) : '-'}</td>`}<td style="${td}${bar(0, COR[j])}font-weight:bold;">${rot}</td><td style="${td}font-weight:bold;font-size:16px;">${F(q(c, k))}</td></tr>`).join(''); }).join('');
+      const tot = CERV_PRODS.map(([k, rot], j) => `<tr style="background:#EAF1EE;font-weight:bold;">${j ? '' : `<td rowspan="2" colspan="2" style="${td}text-align:left;vertical-align:middle;">TOTAL DAS 5 LOJAS</td>`}<td style="${td}${bar(0, COR[j])}">${rot}</td><td style="${td}font-size:16px;">${F(sm(k))}</td></tr>`).join('');
+      corpo = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0;">${cx('Tarks Beer 269 ml', F(sm('269')), 'fardos em estoque', COR[0])}${cx('Tarks Beer 350 ml', F(sm('350')), 'fardos em estoque', COR[1])}${cx('Total em estoque', F(sm('269') + sm('350')), 'fardos', '#8E44AD')}</div>
+        <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#F8F9FA;font-size:11px;text-transform:uppercase;"><th style="${th}text-align:left;">Loja</th><th style="${th}">Contagem</th><th style="${th}">Produto</th><th style="${th}">Estoque (fardos)</th></tr></thead><tbody>${lin}${tot}</tbody></table></div>`;
+    }
+    return `<div class="card" id="cerv-card" style="border-left:4px solid #1F7A4D;"><h2>Giro Tarks Beer · Tenda</h2><p style="font-size:12px;color:var(--cor-texto-secundario);margin-top:4px;text-transform:none;">Lojas monitoradas (Amoreiras, Ceasa Campinas, Indaiatuba, Aviação e Quietude, em Praia Grande); as demais lojas da planilha são desconsideradas. Período: <strong>${esc(promoPerTxt())}</strong>. Para o Tenda, o estoque da Tarks Beer vem só desta planilha.</p>${ent}${aviso}${corpo}</div>`;
   }
   function cervLigar(c) {
     const pend = cervPendencias(), C = cervBase();
