@@ -7001,5 +7001,60 @@
   }
 </script>
 <!-- ═══ FIM SUBBLOCO 09 ═══ -->
+<!-- ═══ SUBBLOCO 18 — DESEMPENHO ═══ -->
+<script>
+  // Cálculos pesados (varrem todas as fotos e contagens) rodavam dezenas de vezes por atualização de tela.
+  // Agora cada um roda uma vez e o resultado é reaproveitado até algo mudar (salvar, nova tela ou fim do evento).
+  (function () {
+    const memo = new Map(); let timer = 0;
+    const limpa = () => { memo.clear(); if (timer) { clearTimeout(timer); timer = 0; } };
+    window.cockpitMemoLimpa = limpa;
+    const memoriza = (nome, fn) => function () {
+      if (arguments.length) return fn.apply(this, arguments);
+      if (memo.has(nome)) return memo.get(nome);
+      const r = fn.call(this); memo.set(nome, r);
+      if (!timer) timer = setTimeout(limpa, 0);
+      return r;
+    };
+    ['degPoolBooks', 'promoItensBrutos', 'promoItens', 'cervHistPeriodos', 'cervPeriodosNovos', 'cervPeriodos', 'promoSemanasTodas', 'promoMeses'].forEach(n => {
+      if (typeof window[n] === 'function') window[n] = memoriza(n, window[n]);
+    });
+    // quem muda dados sempre salva e/ou redesenha: nesses momentos o reaproveitamento recomeça do zero
+    ['salvarEstado', 'renderizarDegustacoes', 'renderizarAssociacao', 'renderizarPromotores', 'renderizarDashboard', 'renderizarAuditoria', 'renderizarRelatorio', 'renderizarContestacao', 'renderizarSistematica', 'renderizarRevisao', 'renderizarAdmin', 'renderizarSoltas'].forEach(n => {
+      const o = window[n]; if (typeof o !== 'function') return;
+      window[n] = function () { limpa(); const r = o.apply(this, arguments); limpa(); return r; };
+    });
+  })();
+  // Diagnóstico de velocidade (Admin): mede cada tela com os dados reais deste navegador.
+  (function () {
+    const TELAS = [['Dashboard', 'renderizarDashboard'], ['Auditoria', 'renderizarAuditoria'], ['Promotores', 'renderizarPromotores'], ['Livres', 'renderizarSoltas'], ['Contestação', 'renderizarContestacao'], ['Sistemática', 'renderizarSistematica'], ['Ações promocionais', 'renderizarDegustacoes'], ['Associação', 'renderizarAssociacao'], ['Revisão', 'renderizarRevisao'], ['Relatório', 'renderizarRelatorio'], ['Config', 'renderizarConfig']];
+    const esc2 = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    function medir(el) {
+      const linhas = [];
+      const t0 = performance.now(); let txt = ''; try { txt = JSON.stringify(Estado); } catch (e) { /* ignora */ }
+      linhas.push(['Salvar (montar o texto dos dados)', Math.round(performance.now() - t0), Math.round(txt.length / 1024) + ' KB de dados']);
+      let nF = 0, nV = 0; try { Object.values(Estado.meses || {}).forEach(m => { nF += (m.fotos || []).length; nV += (m.relatorioTempo || []).length; }); } catch (e) { /* ignora */ }
+      TELAS.forEach(([nome, fn]) => {
+        if (typeof window[fn] !== 'function') return;
+        let ms = '-'; try { if (window.cockpitMemoLimpa) window.cockpitMemoLimpa(); const t = performance.now(); window[fn](); ms = Math.round(performance.now() - t); } catch (e) { ms = 'erro'; }
+        linhas.push([nome, ms, '']);
+      });
+      el.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:8px;"><thead><tr style="font-size:11px;text-transform:uppercase;color:var(--cor-texto-secundario);"><th style="text-align:left;padding:6px;">Item</th><th style="padding:6px;">Milissegundos</th><th style="text-align:left;padding:6px;"></th></tr></thead><tbody>'
+        + linhas.map(l => `<tr style="border-top:1px solid #EEF0EF;${typeof l[1] === 'number' && l[1] > 300 ? 'background:#FFF6D6;' : ''}"><td style="padding:6px;font-weight:bold;">${esc2(l[0])}</td><td style="padding:6px;text-align:center;">${l[1]}</td><td style="padding:6px;color:#666;">${esc2(l[2])}</td></tr>`).join('')
+        + `</tbody></table><p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;margin-top:8px;">Fotos nos Books: ${nF} · visitas do Relatório de Tempo: ${nV}. Linhas em amarelo passam de 0,3 segundo.</p>`;
+    }
+    const oAdm = window.renderizarAdmin;
+    if (typeof oAdm === 'function') window.renderizarAdmin = function () {
+      const r = oAdm.apply(this, arguments);
+      const tela = document.getElementById('tela-admin'); if (!tela || tela.querySelector('#diag-vel')) return r;
+      const d = document.createElement('details'); d.className = 'card'; d.id = 'diag-vel';
+      d.innerHTML = '<summary style="cursor:pointer;font-weight:bold;">Diagnóstico de velocidade</summary><p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;margin-top:8px;">Mede quanto tempo cada tela leva para montar com os dados deste navegador.</p><button type="button" id="diag-vel-btn" style="padding:8px 14px;border:none;border-radius:6px;background:#1E7B4A;color:#fff;font-weight:bold;cursor:pointer;">Medir agora</button><div id="diag-vel-res"></div>';
+      tela.appendChild(d);
+      d.querySelector('#diag-vel-btn').addEventListener('click', () => { const res = d.querySelector('#diag-vel-res'); res.innerHTML = '<p style="font-size:13px;">Medindo…</p>'; setTimeout(() => medir(res), 30); });
+      return r;
+    };
+  })();
+</script>
+<!-- ═══ FIM SUBBLOCO 18 ═══ -->
 </body>
 </html>
