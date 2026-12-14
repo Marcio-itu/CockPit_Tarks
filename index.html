@@ -5979,8 +5979,8 @@
   // ═══════════════════════════════════════════════════════════════
   const CERV_PRODS = [['269', '269 ml'], ['350', '350 ml']];
   // Lojas monitoradas (as demais lojas da planilha são desconsideradas). rx reconhece o nome que vem da Pacto.
-  const CERV_LOJAS = [{ id: 'AMOREIRAS', nome: 'Tenda Atacadista – Amoreiras', rx: /AMOREIRAS/ }, { id: 'CEASA', nome: 'Tenda Atacadista – Ceasa Campinas', rx: /CEASA|RODOVIADOMPEDRO|DOMPEDRO/ }, { id: 'INDAIATUBA', nome: 'Tenda Atacadista – Indaiatuba', rx: /INDAIATUBA/ },
-    { id: 'AVIACAO', nome: 'Tenda Atacadista – Aviação – Praia Grande', rx: /AVIACAO|GUILHERMINA/ }, { id: 'QUIETUDE', nome: 'Tenda Atacadista – Quietude – Praia Grande', rx: /QUIETUDE/ }];
+  const CERV_LOJAS = [{ id: 'AMOREIRAS', cod: 'CT03', nome: 'Tenda Atacadista – Amoreiras', rx: /AMOREIRAS/ }, { id: 'CEASA', cod: 'CT05', nome: 'Tenda Atacadista – Ceasa Campinas', rx: /CEASA|RODOVIADOMPEDRO|DOMPEDRO/ }, { id: 'INDAIATUBA', cod: 'CT28', nome: 'Tenda Atacadista – Indaiatuba', rx: /INDAIATUBA/ },
+    { id: 'AVIACAO', cod: 'CT58', nome: 'Tenda Atacadista – Aviação – Praia Grande', rx: /AVIACAO|GUILHERMINA/ }, { id: 'QUIETUDE', cod: 'CT51', nome: 'Tenda Atacadista – Quietude – Praia Grande', rx: /QUIETUDE/ }];
   const cervLoja = nome => { const n = promoNorm(nome); return CERV_LOJAS.find(l => l.rx.test(n)) || null; };
   const cervContagens = () => cervBase().contagens.filter(c => cervLoja(c.loja)).map(c => Object.assign({}, c, { ch: cervLoja(c.loja).id }));
   function cervBase() { const P = promoBase(); if (!P.cerv || typeof P.cerv !== 'object') P.cerv = {}; if (!Array.isArray(P.cerv.contagens)) P.cerv.contagens = []; if (!P.cerv.entradas || typeof P.cerv.entradas !== 'object') P.cerv.entradas = {}; return P.cerv; }
@@ -6004,7 +6004,7 @@
       const hi = rows.findIndex(r => r.some(c => /DATADAINFORMA/.test(promoNorm(c))) && r.some(c => /QUANTIDADE269/.test(promoNorm(c))));
       if (hi >= 0) { hit = { rows, hi }; break; }
     }
-    if (!hit) return null;
+    if (!hit) return cervTentaJR(file, wb);
     const cab = hit.rows[hit.hi].map(promoNorm), ix = rx => cab.findIndex(c => rx.test(c));
     const cd = ix(/DATADAINFORMA/), cl = ix(/^LOJA/), cr = ix(/RESPONSAVEL/), c269 = ix(/QUANTIDADE269/), c350 = ix(/QUANTIDADE350/), cu = ix(/UNIDADE/);
     const num = v => { if (typeof v === 'number') return v; const n = promoNum(v); return n == null || isNaN(n) ? null : n; };
@@ -6025,6 +6025,40 @@
       + (CERV_LOJAS.some(d => !g.ids.includes(d.id)) ? '. SEM LINHA nesta planilha (continuam "sem contagem"): ' + CERV_LOJAS.filter(d => !g.ids.includes(d.id)).map(d => d.nome.replace('Tenda Atacadista – ', '')).join(', ') + ' - confira se o nome da loja na planilha contém Amoreiras, Ceasa/Dom Pedro, Indaiatuba, Aviação/Guilhermina ou Quietude' : '')
       + (pend ? '. ' + pend + ' item(ns) com estoque maior que o anterior: responda "Teve entrada de estoque?" em Ações promocionais' : '') };
   }
+  // Relatório de estoque da JR nas lojas Tenda (colunas Material, Descrição, Filial, Estoque Uni...): lê a coluna "Estoque Uni"
+  // (unidades) só dos SKUs Tarks Beer 269 e 350 nas 5 lojas monitoradas (Filial = código CTxx); a data vem do campo do Admin.
+  function cervTentaJR(file, wb) {
+    let hit = null;
+    for (const n of wb.SheetNames) {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '' });
+      const hi = rows.findIndex(r => r.some(c => promoNorm(c) === 'FILIAL') && r.some(c => /^ESTOQUEUNI/.test(promoNorm(c))) && r.some(c => /^DESCRICAO/.test(promoNorm(c))));
+      if (hi >= 0) { hit = { rows, hi }; break; }
+    }
+    if (!hit) return null;
+    const cab = hit.rows[hit.hi].map(promoNorm), ix = rx => cab.findIndex(c => rx.test(c)), cf = ix(/^FILIAL/), cd = ix(/^DESCRICAO/), cg = ix(/^ESTOQUEUNI/);
+    const num = v => { if (typeof v === 'number') return v; const n = promoNum(v); return n == null || isNaN(n) ? null : n; };
+    const dEl = typeof document !== 'undefined' ? document.getElementById('cerv-jr-data') : null, d = new Date();
+    const data = (dEl && /^\d{4}-\d{2}-\d{2}$/.test(dEl.value) ? dEl.value : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
+    // Loja monitorada ou SKU que não aparece no relatório = estoque 0 (regra do Marcio).
+    const por = {}, vistos = new Set(); let outras = 0;
+    CERV_LOJAS.forEach(l => { por[l.id] = { loja: l.nome, data, resp: 'Relatório JR', q269: 0, q350: 0 }; });
+    hit.rows.slice(hit.hi + 1).forEach(r => {
+      const desc = promoNorm(r[cd]), cod = String(r[cf] || '').trim().toUpperCase(); if (!/TARKSBEER/.test(desc)) return;
+      const lj = CERV_LOJAS.find(l => l.cod === cod); if (!lj) { outras++; return; }
+      const k = /350/.test(desc) ? 'q350' : /269/.test(desc) ? 'q269' : null, v = num(r[cg]); if (!k || v == null) return;
+      const o = por[lj.id]; o[k] += v; vistos.add(lj.id + k);
+    });
+    const linhas = Object.values(por);
+    if (!vistos.size) return { msg: file.name + ': reconheci o relatório de estoque da JR, mas nenhuma das 5 lojas monitoradas (CT03, CT05, CT28, CT51, CT58) tem Tarks Beer 269/350 nele' };
+    const g = cervGuarda(linhas, file.name), pend = cervPendencias().length;
+    const semSku = []; CERV_LOJAS.forEach(d => { const nm = d.nome.replace('Tenda Atacadista – ', ''), a = vistos.has(d.id + 'q269'), b = vistos.has(d.id + 'q350'); if (!a && !b) semSku.push(nm); else { if (!a) semSku.push(nm + ' (269 ml)'); if (!b) semSku.push(nm + ' (350 ml)'); } });
+    return { msg: 'Relatório de estoque JR (Tenda): ' + g.lojas + ' loja(s) monitorada(s), contagem de ' + promoDataBR(data) + (outras ? ' (' + outras + ' linha(s) Tarks Beer de outras lojas desconsideradas)' : '')
+      + (g.comAnterior ? '. Encerra a semana de ' + promoDataBR(g.slot) + ' a ' + promoDataBR(promoSomaDias(g.slot, 6)) + ' em ' + g.comAnterior + ' loja(s)' : '')
+      + (g.inicial ? (g.comAnterior ? '; ' : '. ') + g.inicial + ' loja(s) sem contagem anterior (ponto de partida, sem venda ainda)' : '')
+      + (g.subst ? '. ' + g.subst + ' contagem(ns) da mesma loja e semana foram atualizadas' : '')
+      + (semSku.length ? '. SEM LINHA no relatório (contados como estoque 0): ' + semSku.join(', ') : '')
+      + (pend ? '. ' + pend + ' item(ns) com estoque maior que o anterior: responda "Teve entrada de estoque?" em Ações promocionais' : '') };
+  }
   function cervGuarda(linhas, arquivo) {
     const C = cervBase(); let subst = 0, comAnterior = 0, inicial = 0, slot = '';
     const lojas = new Set(); let ignoradas = 0;
@@ -6033,7 +6067,7 @@
       const ch = lj.id, sl = cervSlot(x.data); slot = sl > slot ? sl : slot; lojas.add(ch);
       const n = { id: 'cv' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), loja: lj.nome, ch, data: x.data, q269: x.q269, q350: x.q350, resp: x.resp, arquivo, em: new Date().toISOString() };
       const i = C.contagens.findIndex(c => cervLoja(c.loja) && cervLoja(c.loja).id === ch && cervSlot(c.data) === sl);
-      if (i >= 0) { C.contagens[i] = n; subst++; } // mesma loja e mesma semana: a contagem nova substitui a antiga
+      if (i >= 0) { const o = C.contagens[i]; if (n.q269 == null) n.q269 = o.q269; if (n.q350 == null) n.q350 = o.q350; C.contagens[i] = n; subst++; } // mesma loja e mesma semana: a contagem nova substitui a antiga
       else C.contagens.push(n);
       if (C.contagens.some(c => cervLoja(c.loja) && cervLoja(c.loja).id === ch && cervSlot(c.data) < sl)) comAnterior++; else inicial++;
     });
@@ -6113,11 +6147,11 @@
         <p style="font-size:11px;color:var(--cor-texto-secundario);margin-top:8px;text-transform:none;">Fardos inteiros (12 un). Vendido = estoque inicial + entradas - estoque final (passe o mouse sobre o número para ver a conta). * = parte do período ainda sem cálculo.</p>`;
     } else {
       const lin = CERV_LOJAS.map(d => { const c = ult[d.id];
-        return `<tr><td style="${tdc}text-align:left;font-weight:bold;">${esc(d.nome)}${c ? '' : '<div style="font-weight:normal;font-size:11px;color:#888;">sem contagem</div>'}</td><td style="${tdc}${gE}font-weight:bold;font-size:16px;color:${VER};">${F(q(c, '269'))}</td><td style="${tdc}${gE}font-weight:bold;font-size:16px;color:${VER};">${F(q(c, '350'))}</td></tr>`; }).join('');
+        return `<tr><td style="${tdc}text-align:left;font-weight:bold;">${esc(d.nome)}</td><td style="${tdc}${gE}font-weight:bold;font-size:16px;color:${VER};">${F(q(c, '269'))}</td><td style="${tdc}${gE}font-weight:bold;font-size:16px;color:${VER};">${F(q(c, '350'))}</td></tr>`; }).join('');
       corpoTudo = `<div style="margin-top:12px;border:1px solid #DDE7E0;border-radius:8px;overflow:hidden;"><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr><th style="padding:9px 10px;text-align:left;font-size:11px;text-transform:uppercase;color:var(--cor-texto-secundario);">Estoque inicial (fardos)</th>${hd('Tarks Beer 269 ml', 0, gE)}${hd('Tarks Beer 350 ml', 1, gE)}</tr></thead><tbody>${lin}
         <tr style="background:#F1F6F3;"><td style="${tdc}text-align:left;font-weight:bold;">TOTAL DAS 5 LOJAS</td><td style="${tdc}${gE}font-weight:bold;font-size:16px;color:${VER};">${F(sm('269'))}</td><td style="${tdc}${gE}font-weight:bold;font-size:16px;color:${VER};">${F(sm('350'))}</td></tr></tbody></table></div></div>`;
     }
-    return `<div class="card" id="cerv-card" style="border-left:4px solid #1F7A4D;"><h2>Giro Tarks Beer · Tenda <span style="color:#1F7A4D;margin-left:6px;">${esc(cervPerRot().toUpperCase())}</span></h2><p style="font-size:12px;color:var(--cor-texto-secundario);margin-top:4px;text-transform:none;">Lojas monitoradas (Amoreiras, Ceasa Campinas, Indaiatuba, Aviação e Quietude, em Praia Grande); as demais lojas da planilha são desconsideradas. Para o Tenda, o estoque da Tarks Beer vem só desta planilha.</p>${ent}${V.L.length ? '' : aviso}${corpoTudo}</div>`;
+    return `<div class="card" id="cerv-card" style="border-left:4px solid #1F7A4D;"><h2>Giro Tarks Beer · Tenda <span style="color:#1F7A4D;margin-left:6px;">${esc(cervPerRot().toUpperCase())}</span></h2><p style="font-size:12px;color:var(--cor-texto-secundario);margin-top:4px;text-transform:none;">Lojas monitoradas (Amoreiras, Ceasa Campinas, Indaiatuba, Aviação e Quietude, em Praia Grande); as demais lojas da planilha são desconsideradas. Para o Tenda, o estoque da Tarks Beer vem só da planilha da Pacto ou do relatório de estoque da própria loja.</p>${ent}${V.L.length ? '' : aviso}${corpoTudo}</div>`;
   }
   function cervLigar(c) {
     const pend = cervPendencias(), C = cervBase();
@@ -6134,10 +6168,11 @@
   }
   // Admin: contagens carregadas, por arquivo (e remoção)
   function cervAdminCard(el) {
-    const C = cervBase(); if (!C.contagens.length) { el.innerHTML = ''; return; }
+    const C = cervBase();
     const arq = {}; C.contagens.forEach(c => { const a = arq[c.arquivo || '(sem arquivo)'] = arq[c.arquivo || '(sem arquivo)'] || { n: 0, ds: new Set() }; a.n++; a.ds.add(c.data); });
     el.innerHTML = `<div class="card" style="border-left:4px solid #1F7A4D;"><h2>Estoque Tarks Beer (Tenda)</h2>
-      <p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;">Para carregar, use "Anexar relatórios" acima: o sistema reconhece a planilha de estoque pelo cabeçalho. A primeira contagem é o ponto de partida; cada nova planilha fecha a semana anterior.</p>
+      <p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;">Para carregar, use "Anexar relatórios" acima: o sistema reconhece pelo cabeçalho a planilha de estoque da Pacto e o relatório de estoque da JR (coluna Estoque Uni, convertida em caixas de 12). A primeira contagem é o ponto de partida; cada nova planilha fecha a semana anterior.</p>
+      <label style="display:block;font-size:12px;text-transform:none;margin:6px 0;">Data do relatório de estoque da JR (ele não traz data): <input type="date" id="cerv-jr-data" value="${new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0') + '-' + String(new Date().getDate()).padStart(2, '0')}" style="padding:4px 6px;"></label>
       ${Object.entries(arq).map(([n, a]) => `<div style="display:flex;gap:8px;align-items:baseline;padding:4px 0;border-top:1px solid #E3EEE8;font-size:12px;text-transform:none;flex-wrap:wrap;"><span style="flex:1 1 260px;">${esc(n)} · ${a.n} contagem(ns) · ${[...a.ds].sort().map(promoDataBR).join(', ')}</span><button type="button" data-cerv-rm="${esc(n)}" style="border:none;background:none;color:#C0392B;cursor:pointer;font-size:12px;">remover</button></div>`).join('')}</div>`;
     el.querySelectorAll('[data-cerv-rm]').forEach(b => b.onclick = () => { const n = b.dataset.cervRm; if (!confirm('Remover as contagens do arquivo "' + n + '"?')) return; C.contagens = C.contagens.filter(c => (c.arquivo || '(sem arquivo)') !== n); try { salvarEstado(); } catch (e) { /* ignora */ } cervAdminCard(el); });
   }
