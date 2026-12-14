@@ -6028,24 +6028,32 @@
   // Relatório de estoque da JR nas lojas Tenda (colunas Material, Descrição, Filial, Estoque Uni...): lê a coluna "Estoque Uni"
   // (unidades) só dos SKUs Tarks Beer 269 e 350 nas 5 lojas monitoradas (Filial = código CTxx); a data vem do campo do Admin.
   // Pergunta (janela própria, sem alert do navegador): as quantidades são o estoque INICIAL ou FINAL, e de qual semana (segunda a domingo).
-  function cervPergunta(arquivo, dsug, resumo) {
+  function cervPergunta(arquivo, dArq, resumo) {
     return new Promise(res => {
-      const M = promoSegundaDe(dsug), semanas = []; for (let i = -8; i <= 2; i++) semanas.push(promoSomaDias(M, i * 7));
-      const rot = m => { let r = ''; try { r = String(promoSemRot(m, true)); } catch (e) { r = ''; } return (r && !/undefined|NaN/.test(r) ? r + ' · ' : '') + promoDataBR(m) + ' a ' + promoDataBR(promoSomaDias(m, 6)); };
+      const hj = new Date(), iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), hoje = iso(hj);
+      const dow = hj.getDay(), M0 = promoSegundaDe(hoje), W0 = (dow >= 1 && dow <= 4) ? promoSomaDias(M0, -7) : M0; // sugestão: a semana que acabou de fechar
+      const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+      const mesDe = m => { try { return promoSemMes(m); } catch (e) { return m.slice(0, 7); } };
+      const meses = []; for (let k = -6; k <= 1; k++) { const dd = new Date(hj.getFullYear(), hj.getMonth() + k, 1); meses.push(dd.getFullYear() + '-' + String(dd.getMonth() + 1).padStart(2, '0')); }
+      const semanasDo = mes => { const out = [], ini = promoSomaDias(promoSegundaDe(mes + '-01'), -14); for (let n = 0; n < 12; n++) { const m = promoSomaDias(ini, n * 7); if (mesDe(m) === mes) out.push(m); } return out; };
+      const rot = m => { let r = ''; try { r = String(promoSemRot(m, false)); } catch (e) { r = ''; } return (r && !/undefined|NaN/.test(r) ? r + ' · ' : '') + promoDataBR(m) + ' a ' + promoDataBR(promoSomaDias(m, 6)); };
+      const mesIni = mesDe(W0), avisoArq = dArq && dArq < promoSomaDias(hoje, -3) ? `<div style="background:#FEF5E7;border:1px solid #F5CBA7;border-radius:6px;padding:6px 8px;font-size:12px;margin:8px 0;">Atenção: este arquivo foi gerado em ${promoDataBR(dArq)}. Confira se a semana escolhida é a do estoque que ele mostra.</div>` : '';
       const bg = document.createElement('div'); bg.id = 'cerv-modal'; bg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
       bg.innerHTML = `<div style="background:#fff;border-radius:10px;max-width:520px;width:100%;padding:18px 20px;border-top:5px solid #1F7A4D;font-size:14px;text-transform:none;">
         <div style="font-weight:bold;font-size:16px;margin-bottom:6px;">Estoque Tarks Beer (Tenda)</div>
-        <div style="font-size:12px;color:#666;margin-bottom:10px;">${esc(arquivo)} · ${esc(resumo)}</div>
-        <div style="margin:8px 0;">Essas quantidades são o estoque:</div>
-        <label style="display:block;margin:4px 0;"><input type="radio" name="cerv-tipo" value="inicial" checked> <b>Inicial</b> da semana</label>
-        <label style="display:block;margin:4px 0;"><input type="radio" name="cerv-tipo" value="final"> <b>Final</b> da semana</label>
-        <div style="margin:10px 0 4px;">Referente a qual semana (segunda a domingo)?</div>
-        <select id="cerv-sem" style="width:100%;padding:6px;">${semanas.map(m => `<option value="${m}"${m === M ? ' selected' : ''}>${esc(rot(m))}</option>`).join('')}</select>
-        <div style="font-size:11px;color:#666;margin-top:8px;">O estoque final de uma semana é também o inicial da seguinte. O giro aparece quando há inicial e final da mesma semana.</div>
+        <div style="font-size:12px;color:#666;margin-bottom:6px;">${esc(arquivo)}${resumo ? ' · ' + esc(resumo) : ''}</div>${avisoArq}
+        <div style="margin:10px 0 4px;">Mês</div>
+        <select id="cerv-mes" style="width:100%;padding:6px;">${meses.map(m => `<option value="${m}"${m === mesIni ? ' selected' : ''}>${MESES[+m.slice(5) - 1]}/${m.slice(0, 4)}</option>`).join('')}</select>
+        <div style="margin:10px 0 4px;">Semana (segunda a domingo)</div>
+        <select id="cerv-sem" style="width:100%;padding:6px;"></select>
+        <div style="font-size:11px;color:#666;margin-top:8px;">As quantidades valem como o estoque no final da semana escolhida, e também como o inicial da seguinte. O giro aparece quando há duas contagens seguidas.</div>
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;"><button type="button" id="cerv-cancel" style="padding:7px 14px;">Cancelar</button><button type="button" id="cerv-ok" style="padding:7px 14px;background:#1F7A4D;color:#fff;border:none;border-radius:6px;">Confirmar</button></div></div>`;
       document.body.appendChild(bg);
+      const selM = bg.querySelector('#cerv-mes'), selS = bg.querySelector('#cerv-sem');
+      const monta = pref => { const ws = semanasDo(selM.value); selS.innerHTML = ws.map(m => `<option value="${m}"${m === pref ? ' selected' : ''}>${esc(rot(m))}</option>`).join(''); if (pref && !ws.includes(pref)) selS.selectedIndex = ws.length - 1; };
+      monta(W0); selM.onchange = () => monta('');
       const fim = v => { bg.remove(); res(v); };
-      bg.querySelector('#cerv-ok').onclick = () => fim({ tipo: bg.querySelector('input[name="cerv-tipo"]:checked').value, semana: bg.querySelector('#cerv-sem').value });
+      bg.querySelector('#cerv-ok').onclick = () => fim(selS.value ? { semana: selS.value } : null);
       bg.querySelector('#cerv-cancel').onclick = () => fim(null);
     });
   }
@@ -6073,12 +6081,12 @@
     });
     const linhas = Object.values(por);
     if (!vistos.size) return { msg: file.name + ': reconheci o relatório de estoque da JR, mas nenhuma das 5 lojas monitoradas (CT03, CT05, CT28, CT51, CT58) tem Tarks Beer 269/350 nele' };
-    const pos = await cervPergunta(file.name, data, vistos.size ? Object.keys(por).filter(k => vistos.has(k + 'q269') || vistos.has(k + 'q350')).length + ' loja(s) monitorada(s) com Tarks Beer' : '');
+    const pos = await cervPergunta(file.name, dProp, vistos.size ? Object.keys(por).filter(k => vistos.has(k + 'q269') || vistos.has(k + 'q350')).length + ' loja(s) monitorada(s) com Tarks Beer' : '');
     if (!pos) return { msg: file.name + ': carga cancelada, nada foi gravado' };
-    // Posição na linha do tempo: inicial da semana W = final da semana anterior (a contagem encerra a semana que termina na segunda W).
-    const limite = pos.tipo === 'inicial' ? pos.semana : promoSomaDias(pos.semana, 7);
-    linhas.forEach(l => { l.data = limite; });
-    const fonteData = 'estoque ' + pos.tipo + ' da semana de ' + promoDataBR(pos.semana) + ' a ' + promoDataBR(promoSomaDias(pos.semana, 6));
+    // O estoque informado vale como o do FINAL da semana escolhida (e o inicial da seguinte): a contagem fecha a semana W.
+    linhas.forEach(l => { l.data = promoSomaDias(pos.semana, 7); });
+    const fonteData = 'estoque no final da semana de ' + promoDataBR(pos.semana) + ' a ' + promoDataBR(promoSomaDias(pos.semana, 6));
+    try { promoModo = 'semana'; promoSemSel = pos.semana; } catch (e) { /* ignora */ } // o painel já abre nessa semana
     const g = cervGuarda(linhas, file.name), pend = cervPendencias().length;
     const semSku = []; CERV_LOJAS.forEach(d => { const nm = d.nome.replace('Tenda Atacadista – ', ''), a = vistos.has(d.id + 'q269'), b = vistos.has(d.id + 'q350'); if (!a && !b) semSku.push(nm); else { if (!a) semSku.push(nm + ' (269 ml)'); if (!b) semSku.push(nm + ' (350 ml)'); } });
     return { msg: 'Relatório de estoque JR (Tenda): ' + g.lojas + ' loja(s) monitorada(s), ' + fonteData + (outras ? ' (' + outras + ' linha(s) Tarks Beer de outras lojas desconsideradas)' : '')
@@ -6201,7 +6209,7 @@
     const arq = {}; C.contagens.forEach(c => { const a = arq[c.arquivo || '(sem arquivo)'] = arq[c.arquivo || '(sem arquivo)'] || { n: 0, ds: new Set() }; a.n++; a.ds.add(c.data); });
     el.innerHTML = `<div class="card" style="border-left:4px solid #1F7A4D;"><h2>Estoque Tarks Beer (Tenda)</h2>
       <p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;">Para carregar, use "Anexar relatórios" acima: o sistema reconhece pelo cabeçalho a planilha de estoque da Pacto e o relatório de estoque da JR (coluna Estoque Uni, convertida em caixas de 12). A primeira contagem é o ponto de partida; cada nova planilha fecha a semana anterior.</p>
-      <p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;">Ao subir o relatório de estoque da loja (que não traz data), o sistema pergunta se as quantidades são o estoque inicial ou final e de qual semana.</p>
+      <p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;">Ao subir o relatório de estoque da loja (que não traz data), o sistema pergunta o mês e a semana a que as quantidades se referem (a sugestão é a semana que acabou de fechar; você pode alterar).</p>
       ${Object.entries(arq).map(([n, a]) => `<div style="display:flex;gap:8px;align-items:baseline;padding:4px 0;border-top:1px solid #E3EEE8;font-size:12px;text-transform:none;flex-wrap:wrap;"><span style="flex:1 1 260px;">${esc(n)} · ${a.n} contagem(ns) · ${[...a.ds].sort().map(promoDataBR).join(', ')}</span><button type="button" data-cerv-rm="${esc(n)}" style="border:none;background:none;color:#C0392B;cursor:pointer;font-size:12px;">remover</button></div>`).join('')}</div>`;
     el.querySelectorAll('[data-cerv-rm]').forEach(b => b.onclick = () => { const n = b.dataset.cervRm; if (!confirm('Remover as contagens do arquivo "' + n + '"?')) return; C.contagens = C.contagens.filter(c => (c.arquivo || '(sem arquivo)') !== n); try { salvarEstado(); } catch (e) { /* ignora */ } cervAdminCard(el); });
   }
