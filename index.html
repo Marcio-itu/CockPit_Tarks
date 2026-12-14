@@ -741,6 +741,19 @@
     return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
+  // Balão de confirmação depois de carregar uma planilha: verde = tudo certo, âmbar = carregou, mas confira. Some sozinho.
+  function avisoCarregada(titulo, detalhe, atencao) {
+    try {
+      let b = document.getElementById('aviso-carregada');
+      if (!b) { b = document.createElement('div'); b.id = 'aviso-carregada'; b.setAttribute('role', 'status'); document.body.appendChild(b); }
+      const cor = atencao ? '#B7791F' : '#1E7B4A';
+      b.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:99999;max-width:380px;padding:12px 16px;background:#fff;border-left:6px solid ' + cor + ';border-radius:6px;box-shadow:0 4px 18px rgba(0,0,0,.22);font-size:13px;line-height:1.4;';
+      b.innerHTML = '<div style="font-weight:bold;color:' + cor + ';font-size:14px;">' + (atencao ? '⚠ ' : '✓ ') + esc(titulo) + '</div>' + (detalhe ? '<div style="margin-top:3px;color:#444;">' + esc(detalhe) + '</div>' : '');
+      b.onclick = () => { b.style.display = 'none'; };
+      clearTimeout(avisoCarregada.t); avisoCarregada.t = setTimeout(() => { b.style.display = 'none'; }, atencao ? 9000 : 5000);
+    } catch (e) { /* aviso é só cosmético */ }
+  }
+
   function lerArquivoComoWorkbook(file, opcoes) {
     return new Promise((resolve, reject) => {
       const leitor = new FileReader();
@@ -787,6 +800,7 @@
           salvarEstado();
 
           msg.innerHTML = `<span style="color: #27AE60;">✅ Fechamento importado: ${fechamento.length} redes encontradas.</span>`;
+          avisoCarregada('Carregada', 'Fechamento: ' + fechamento.length + ' redes.');
           renderizarAdmin(); // Atualiza a tela
         } catch (erro) {
           msg.innerHTML = `<span style="color: #E74C3C;">❌ ${erro.message}</span>`;
@@ -965,6 +979,7 @@
         : '';
       if (erros.length) html += `<br><span style="color: #E74C3C;">❌ ${erros.join('<br>❌ ')}</span>`;
       msg.innerHTML = html;
+      if (importadas > 0) avisoCarregada('Carregada', 'Plano: ' + importadas + ' lojas lidas.', erros.length > 0);
       renderizarAdmin();
       document.getElementById('msg-plano').innerHTML = html;
     });
@@ -1003,6 +1018,7 @@
           const primeiroDia = diasUnicos[0] || '?';
           const ultimoDia = diasUnicos[diasUnicos.length - 1] || '?';
           msg.innerHTML = `<span style="color: #27AE60;">✅ Tempo importado: ${visitas.length} visitas (${primeiroDia} a ${ultimoDia}).</span>`;
+          avisoCarregada('Carregada', 'Relatório de Tempo: ' + visitas.length + ' visitas (' + primeiroDia + ' a ' + ultimoDia + ').');
           renderizarAdmin();
         } catch (erro) {
           msg.innerHTML = `<span style="color: #E74C3C;">❌ ${erro.message}</span>`;
@@ -1325,6 +1341,7 @@
       barra.style.width = '0%';
       renderizarAdmin();
       document.getElementById('msg-pdf').innerHTML = resumo.join('<br>') + `<br><span style="color: #27AE60;">Total de ${mesDados.fotos.length} fotos no sistema.</span>`;
+      avisoCarregada('Carregada', 'Books: ' + mesDados.fotos.length + ' fotos no sistema.');
     });
   }
 </script>
@@ -1780,7 +1797,6 @@
   const chaveRegPacto = (rede, nome) => rede + '|P|' + chaveCompacta(nome);
   const LIMITE_EXCESSO = 1.2; // só entra na lista de excesso a loja com mais de 120% do plano
   const diaNum = iso => Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86400000);
-  const diasDoMesNum = mes => { const [A, M] = mes.split('-').map(Number); return new Date(Date.UTC(A, M, 0)).getUTCDate(); };
   const nfBR = n => Number(n || 0).toLocaleString('pt-BR');
   const pctBR = v => (v == null ? '—' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) + '%');
 
@@ -2174,7 +2190,6 @@
 
   // ═══ TELA: LOJAS (Config) ═══
   const filtroLojas = { sit: 'pendentes', rede: '', busca: '', pag: 1, tam: 50 };
-  function lojasDoMes() { const m = Estado.meses[Estado.config.mesAtivo]; return m && (m.lojas || []).length ? construirLojas(m) : null; }
   function htmlCardLojas() {
     return '<div class="card" id="card-lojas"></div>';
   }
@@ -4750,7 +4765,6 @@
   function degN(v) { return v == null || v === '' ? '' : Number(v).toLocaleString('pt-BR'); }
   function degF(v) { return v == null || v === '' || !isFinite(v) ? '' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 0 }); }
   // Tudo em QUANTIDADE (unidades), sem conversão em fardos: a venda do relatório é o número que o painel mostra.
-  function degUnFardo() { return 1; }
   function degRecalcVendas(r) { r.packs = r.vendasUn == null ? null : r.vendasUn; }
   // Registro recém-lido: guarda a quantidade como veio.
   function degConverteVendas(r) {
@@ -5076,6 +5090,8 @@
         try { delete degSemInfo[f.name]; const r = await degLerArquivo(f), si = degSemInfo[f.name]; if (si && si.n) { const d0 = si.datas[0], seg = d0 ? promoSegundaDe(d0) : '', rot = seg ? ' (semana de ' + degDataBR(seg).slice(0, 5) + ' a ' + degDataBR(promoSomaDias(seg, 6)).slice(0, 5) + ')' : ''; notasSem.push('Estoque salvo: ' + si.n + ' loja(s) sem degustação, data ' + si.datas.map(x => degDataBR(x).slice(0, 5)).join(', ') + rot + '. Veja em Ações promocionais' + (si.subst.length ? '. Atenção: já havia estoque dessas lojas nesta mesma semana, vindo de ' + si.subst.join(', ') + ', e foi atualizado com este arquivo' : '')); } if (!r.length && !(si && si.n) && !degAvisos.some(a => a.startsWith(f.name + ':'))) sem.push(f.name); r.forEach(x => { delete x.jaFardos; degConverteVendas(x); degPend.push(x); }); lidos += r.length; } catch (e) { sem.push(f.name + ' (' + (e.message || 'erro') + ')'); }
       }
       degMsg = (lidos || !notasSem.length ? lidos + ' relatório(s) lido(s)' : '✓ Arquivo lido') + (degAvisos.length ? '. Atenção: ' + degAvisos.join('; ') : '') + (sem.length ? '. Sem relatório reconhecido em: ' + sem.join(', ') : '') + (notasSem.length ? '. ' + notasSem.join('. ') : '') + (lidos ? '. Confira abaixo e salve.' : '.');
+      if (lidos || notasSem.length) avisoCarregada(lidos ? 'Carregada' : 'Planilha carregada', lidos ? lidos + ' relatório(s) lido(s). Confira abaixo e salve.' : notasSem.join(' · ').slice(0, 240), !!(degAvisos.length || sem.length));
+      else avisoCarregada('Nada foi carregado', sem.length ? 'Sem relatório reconhecido em: ' + sem.join(', ') : 'Arquivo não reconhecido.', true);
       refaz();
     };
     el.querySelector('#dg-novo').onclick = () => { degPend.push({ id: 'dg' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), data: '', duvidaData: '', dataOk: true, lojaRel: '', rede: '', redeNome: '', loja: '', produto: '', produtoRel: '', prodCod: '', linhas: [], linha: '', promotora: '', qtd: '', fardos: null, abord: null, aceit: null, packs: null, avul: null, aprox: {}, vendasBaseUn: null, feedback: '', arquivo: 'manual' }); refaz(); };
@@ -5520,7 +5536,7 @@
       try {
         const r = await grpLerArquivo(f);
         if (!r.visitas.length && !r.sistema) { grpMsg = 'Não encontrei visitas nesta planilha (esperava abas com as datas na primeira linha e uma loja por linha).'; }
-        else { grpImportar(f.name, r); grpMsg = r.visitas.length + ' visita(s) via WhatsApp; ' + r.sistema + ' outras marcas (visitas do Mob2con). ' + r.abas.length + ' rede(s) lidas' + (r.ignoradas.length ? ' (abas ignoradas: ' + r.ignoradas.join(', ') + ')' : '') + '.'; }
+        else { grpImportar(f.name, r); grpMsg = r.visitas.length + ' visita(s) via WhatsApp; ' + r.sistema + ' outras marcas (visitas do Mob2con). ' + r.abas.length + ' rede(s) lidas' + (r.ignoradas.length ? ' (abas ignoradas: ' + r.ignoradas.join(', ') + ')' : '') + '.'; avisoCarregada('Carregada', r.visitas.length + ' visita(s) via WhatsApp em ' + r.abas.length + ' rede(s).', !!r.ignoradas.length); }
       } catch (e) { grpMsg = 'Não consegui ler o arquivo: ' + (e.message || e); }
       grpAdminCard(el);
     };
@@ -5584,7 +5600,6 @@
     return /\b2\s*(?:l|lt|litros?)\b|\b1[.,]5\s*(?:l|lt|litros?)\b|\blatas?\b|fardo\s*de\s*6\b/.test(tn) ? 6 : 12; }
   const promoFmt = n => n == null || !isFinite(n) ? '' : n.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
   const promoPF = n => n == null || !isFinite(n) ? '' : (n / PROMO_FARDO).toLocaleString('pt-BR', { maximumFractionDigits: 0 });
-  const promoUN = n => n == null || !isFinite(n) ? '' : Math.round(n).toLocaleString('pt-BR');
   const promoNorm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   function promoDataBR(iso) { return /^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : ''; }
   function promoNum(t) {
@@ -5647,7 +5662,6 @@
       return { id: 'auto-' + m, auto: true, ini, fim: m, nome: 'Fim de semana ' + promoDataBR(ini).slice(0, 2) + ' a ' + promoDataBR(m), est: {}, lojas: Object.values(lojas) };
     });
   }
-  const promoTodas = () => promoBase().acoes.concat(promoAutoAcoes());
 
   // Degustações ligadas a uma loja da ação (rede dos Books + janela de datas; com mais de uma loja na mesma rede, compara o nome).
   function promoDegs(a, cod, todasCods) {
@@ -5658,13 +5672,6 @@
       if (mesmaRede.length <= 1) return true;
       const rl = promoNorm(r.lojaRel); return nomeLoja.length >= 3 && (rl.includes(nomeLoja) || nomeLoja.includes(rl));
     });
-  }
-  function promoLinhas(a) {
-    const proprias = (a.lojas || []).filter(l => l.ini != null || l.fim != null || true).map(l => {
-      let st = 'ok', v = null; if (l.ini == null || l.fim == null) st = 'ver'; else { v = l.ini - l.fim; if (v < 0) st = 'conf'; }
-      return { cod: l.cod, nome: l.nome, rede: l.rede || '', ini: l.ini, fim: l.fim, v, st, degs: l.degs };
-    });
-    return proprias.concat(promoLinhasCod(a)).sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR', { numeric: true }));
   }
   function promoLinhasCod(a) {
     const cods = Object.keys(a.est || {}).filter(c => a.est[c].ini != null || a.est[c].fim != null);
@@ -5714,7 +5721,6 @@
       x.estIni = null; x.estFim = null; x.estAus = false; return true;
     });
   }
-  function promoSemanas(itens) { return [...new Set(itens.map(x => promoSegundaDe(x.data)))].sort().reverse(); }
   // "Fim de semana N": o sábado da semana é o N-ésimo sábado do seu mês (mês entre parênteses quando não é o mês ativo).
   const promoSemRot = (m, comMes) => {
     const sab = promoSomaDias(m, 5), n = Math.ceil(+sab.slice(8, 10) / 7), MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
