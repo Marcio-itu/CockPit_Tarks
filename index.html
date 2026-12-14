@@ -6037,23 +6037,27 @@
       const meses = []; for (let k = -6; k <= 1; k++) { const dd = new Date(hj.getFullYear(), hj.getMonth() + k, 1); meses.push(dd.getFullYear() + '-' + String(dd.getMonth() + 1).padStart(2, '0')); }
       const semanasDo = mes => { const out = [], ini = promoSomaDias(promoSegundaDe(mes + '-01'), -14); for (let n = 0; n < 12; n++) { const m = promoSomaDias(ini, n * 7); if (mesDe(m) === mes) out.push(m); } return out; };
       const rot = m => { let r = ''; try { r = String(promoSemRot(m, false)); } catch (e) { r = ''; } return (r && !/undefined|NaN/.test(r) ? r + ' · ' : '') + promoDataBR(m) + ' a ' + promoDataBR(promoSomaDias(m, 6)); };
-      const mesIni = mesDe(W0), avisoArq = dArq && dArq < promoSomaDias(hoje, -3) ? `<div style="background:#FEF5E7;border:1px solid #F5CBA7;border-radius:6px;padding:6px 8px;font-size:12px;margin:8px 0;">Atenção: este arquivo foi gerado em ${promoDataBR(dArq)}. Confira se a semana escolhida é a do estoque que ele mostra.</div>` : '';
+      const primeira = !cervTem(), Wini = primeira ? promoSomaDias(W0, 7) : W0, mesIni = mesDe(Wini), avisoArq = dArq && dArq < promoSomaDias(hoje, -3) ? `<div style="background:#FEF5E7;border:1px solid #F5CBA7;border-radius:6px;padding:6px 8px;font-size:12px;margin:8px 0;">Atenção: este arquivo foi gerado em ${promoDataBR(dArq)}. Confira se a semana escolhida é a do estoque que ele mostra.</div>` : '';
       const bg = document.createElement('div'); bg.id = 'cerv-modal'; bg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
       bg.innerHTML = `<div style="background:#fff;border-radius:10px;max-width:520px;width:100%;padding:18px 20px;border-top:5px solid #1F7A4D;font-size:14px;text-transform:none;">
         <div style="font-weight:bold;font-size:16px;margin-bottom:6px;">Estoque Tarks Beer (Tenda)</div>
         <div style="font-size:12px;color:#666;margin-bottom:6px;">${esc(arquivo)}${resumo ? ' · ' + esc(resumo) : ''}</div>${avisoArq}
+        <div style="margin:10px 0 4px;">Esse estoque é:</div>
+        <label style="display:inline-block;margin:0 16px 0 0;"><input type="radio" name="cerv-tipo" value="inicial"${primeira ? ' checked' : ''}> <b>Inicial</b> da semana</label>
+        <label style="display:inline-block;"><input type="radio" name="cerv-tipo" value="final"${primeira ? '' : ' checked'}> <b>Final</b> da semana</label>
         <div style="margin:10px 0 4px;">Mês</div>
         <select id="cerv-mes" style="width:100%;padding:6px;">${meses.map(m => `<option value="${m}"${m === mesIni ? ' selected' : ''}>${MESES[+m.slice(5) - 1]}/${m.slice(0, 4)}</option>`).join('')}</select>
         <div style="margin:10px 0 4px;">Semana (segunda a domingo)</div>
         <select id="cerv-sem" style="width:100%;padding:6px;"></select>
-        <div style="font-size:11px;color:#666;margin-top:8px;">As quantidades valem como o estoque no final da semana escolhida, e também como o inicial da seguinte. O giro aparece quando há duas contagens seguidas.</div>
+        <div style="font-size:11px;color:#666;margin-top:8px;">O estoque final de uma semana é também o inicial da seguinte. O giro aparece quando há o inicial e o final da mesma semana.</div>
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;"><button type="button" id="cerv-cancel" style="padding:7px 14px;">Cancelar</button><button type="button" id="cerv-ok" style="padding:7px 14px;background:#1F7A4D;color:#fff;border:none;border-radius:6px;">Confirmar</button></div></div>`;
       document.body.appendChild(bg);
       const selM = bg.querySelector('#cerv-mes'), selS = bg.querySelector('#cerv-sem');
       const monta = pref => { const ws = semanasDo(selM.value); selS.innerHTML = ws.map(m => `<option value="${m}"${m === pref ? ' selected' : ''}>${esc(rot(m))}</option>`).join(''); if (pref && !ws.includes(pref)) selS.selectedIndex = ws.length - 1; };
-      monta(W0); selM.onchange = () => monta('');
+      let tocou = false; monta(Wini); selM.onchange = () => { tocou = true; monta(''); }; selS.onchange = () => { tocou = true; };
+      bg.querySelectorAll('input[name="cerv-tipo"]').forEach(r => r.onchange = () => { if (tocou) return; const w = r.value === 'inicial' ? promoSomaDias(W0, 7) : W0; selM.value = mesDe(w); monta(w); });
       const fim = v => { bg.remove(); res(v); };
-      bg.querySelector('#cerv-ok').onclick = () => fim(selS.value ? { semana: selS.value } : null);
+      bg.querySelector('#cerv-ok').onclick = () => fim(selS.value ? { semana: selS.value, tipo: bg.querySelector('input[name="cerv-tipo"]:checked').value } : null);
       bg.querySelector('#cerv-cancel').onclick = () => fim(null);
     });
   }
@@ -6083,9 +6087,9 @@
     if (!vistos.size) return { msg: file.name + ': reconheci o relatório de estoque da JR, mas nenhuma das 5 lojas monitoradas (CT03, CT05, CT28, CT51, CT58) tem Tarks Beer 269/350 nele' };
     const pos = await cervPergunta(file.name, dProp, vistos.size ? Object.keys(por).filter(k => vistos.has(k + 'q269') || vistos.has(k + 'q350')).length + ' loja(s) monitorada(s) com Tarks Beer' : '');
     if (!pos) return { msg: file.name + ': carga cancelada, nada foi gravado' };
-    // O estoque informado vale como o do FINAL da semana escolhida (e o inicial da seguinte): a contagem fecha a semana W.
-    linhas.forEach(l => { l.data = promoSomaDias(pos.semana, 7); });
-    const fonteData = 'estoque no final da semana de ' + promoDataBR(pos.semana) + ' a ' + promoDataBR(promoSomaDias(pos.semana, 6));
+    // Inicial da semana W = momento em que W começa (a contagem fecha a semana anterior); final da semana W = momento em que W termina.
+    linhas.forEach(l => { l.data = pos.tipo === 'inicial' ? pos.semana : promoSomaDias(pos.semana, 7); });
+    const fonteData = 'estoque ' + pos.tipo + ' da semana de ' + promoDataBR(pos.semana) + ' a ' + promoDataBR(promoSomaDias(pos.semana, 6));
     try { promoModo = 'semana'; promoSemSel = pos.semana; } catch (e) { /* ignora */ } // o painel já abre nessa semana
     const g = cervGuarda(linhas, file.name), pend = cervPendencias().length;
     const semSku = []; CERV_LOJAS.forEach(d => { const nm = d.nome.replace('Tenda Atacadista – ', ''), a = vistos.has(d.id + 'q269'), b = vistos.has(d.id + 'q350'); if (!a && !b) semSku.push(nm); else { if (!a) semSku.push(nm + ' (269 ml)'); if (!b) semSku.push(nm + ' (350 ml)'); } });
@@ -6149,7 +6153,7 @@
     return { L, T, total: CERV_PRODS.reduce((n, [k]) => n + T[k].v, 0) };
   }
   // Rótulo do período sem datas ("Primeira semana", "Segunda semana"...): as datas ficam só no seletor.
-  const cervSemOrd = sl => { const m = String(promoSemRot(sl, true)).match(/(\d+)\s*·\s*(.*)$/); return m ? ['primeira', 'segunda', 'terceira', 'quarta', 'quinta', 'sexta'][+m[1] - 1] + ' semana de ' + m[2] : 'semana'; };
+  const cervSemOrd = sl => String(promoSemRot(sl, true)); // "Fim de semana N · mês", igual ao seletor
   function cervPerRot() {
     promoAjusta();
     if (promoModo === 'semana') return /^\d{4}-/.test(promoSemSel || '') ? promoSemRot(promoSemSel, false) : 'Semana';
@@ -6161,8 +6165,10 @@
     const V = cervVisao(), pend = cervPendencias(), th = 'padding:7px 8px;text-align:center;white-space:nowrap;', td = 'padding:7px 8px;text-align:center;border-bottom:1px solid #EEF0EF;';
     const F = n => n == null ? '-' : promoFmt(n);
     const cx = (rot, val, sub, cor) => `<div style="flex:1;min-width:130px;padding:12px 8px;background:#F8F9FA;border-radius:6px;text-align:center;border-top:4px solid ${cor};"><div style="font-size:11px;color:var(--cor-texto-secundario);text-transform:uppercase;">${rot}</div><div style="font-size:26px;font-weight:bold;">${val}</div><div style="font-size:11px;color:var(--cor-texto-secundario);">${sub}</div></div>`;
-    const ent = pend.length ? `<div style="margin:12px 0 0;padding:10px 12px;background:#FFF6D6;border-left:5px solid #B9770E;border-radius:6px;text-transform:none;font-size:13px;"><strong>Teve entrada de estoque?</strong> O estoque abaixo ficou maior que o da contagem anterior. Informe quantos fardos entraram para eu calcular o vendido (anterior + entrada − nova).
-      ${pend.map((x, i) => `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:6px 0;border-top:1px dashed #E6D3A0;margin-top:6px;"><span style="flex:1 1 280px;"><strong>${esc(x.p.loja)}</strong> · ${x.rot} · ${cervSemOrd(x.p.slot)} · ${F(x.q.ini)} → ${F(x.q.fim)} fardos (+${F(x.q.fim - x.q.ini)})${x.q.st === 'conf' ? ` <em style="color:#C0392B;">· entrada informada (${F(x.q.ent)}) não explica a alta: confira a quantidade ou a contagem</em>` : ''}</span><input type="number" min="0" step="1" id="cerv-e-${i}" placeholder="fardos que entraram" style="width:150px;padding:6px;border:1px solid #CCC;border-radius:4px;"><button type="button" data-cerv-ent="${i}" style="padding:6px 10px;border:none;border-radius:4px;background:#1E7B4A;color:#fff;font-weight:bold;cursor:pointer;">Salvar entrada</button><button type="button" data-cerv-nao="${i}" style="padding:6px 10px;border:1px solid #B9770E;border-radius:4px;background:#fff;color:#B9770E;cursor:pointer;">Não teve entrada</button></div>`).join('')}</div>` : '';
+    const ent = pend.length ? `<div style="margin:12px 0 0;padding:10px 12px;background:#FFF6D6;border-left:5px solid #B9770E;border-radius:6px;text-transform:none;font-size:13px;"><strong>Teve entrada de estoque?</strong> ${pend.length} item(ns) ficaram com estoque maior que o da contagem anterior (${esc(cervSemOrd(pend[0].p.slot))}). Informe quantos fardos entraram; para o que não teve entrada, use "Nenhuma entrada".
+      <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;margin-top:8px;font-size:13px;"><thead><tr style="font-size:11px;text-transform:uppercase;color:#7A5A12;"><th style="padding:4px 6px;text-align:left;">Loja</th><th style="padding:4px 6px;">Produto</th><th style="padding:4px 6px;">Anterior</th><th style="padding:4px 6px;">Atual</th><th style="padding:4px 6px;">Entrou (fardos)</th></tr></thead><tbody>
+      ${pend.map((x, i) => `<tr style="border-top:1px dashed #E6D3A0;"><td style="padding:5px 6px;font-weight:bold;">${esc(x.p.loja.replace('Tenda Atacadista – ', ''))}${x.q.st === 'conf' ? `<div style="font-weight:normal;font-size:11px;color:#C0392B;">entrada informada (${F(x.q.ent)}) não explica a alta: confira</div>` : ''}</td><td style="padding:5px 6px;text-align:center;">${x.rot}</td><td style="padding:5px 6px;text-align:center;">${F(x.q.ini)}</td><td style="padding:5px 6px;text-align:center;">${F(x.q.fim)}</td><td style="padding:5px 6px;text-align:center;"><input type="number" min="0" step="1" id="cerv-e-${i}" placeholder="0" style="width:90px;padding:5px;border:1px solid #CCC;border-radius:4px;text-align:center;"></td></tr>`).join('')}</tbody></table></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"><button type="button" data-cerv-salvar="1" style="padding:6px 12px;border:none;border-radius:4px;background:#1E7B4A;color:#fff;font-weight:bold;cursor:pointer;">Salvar entradas informadas</button><button type="button" data-cerv-nenhuma="1" style="padding:6px 12px;border:1px solid #B9770E;border-radius:4px;background:#fff;color:#B9770E;cursor:pointer;">Nenhuma entrada</button></div></div>` : '';
     const comPer = V.L.length > 0, ult = {};
     CC.slice().sort((a, b) => a.data.localeCompare(b.data)).forEach(c => { ult[c.ch] = c; });
     const aviso = comPer ? '' : `<p style="font-size:13px;color:var(--cor-texto-secundario);text-transform:none;margin:10px 0 0;">${cervPeriodos().length ? 'Nenhuma contagem fecha esta semana. Abaixo, a última contagem de cada loja.' : 'Primeira contagem carregada (estoque inicial). O giro = estoque inicial + entradas − estoque final e aparece assim que a próxima planilha fechar a semana.'}</p>`;
@@ -6193,8 +6199,9 @@
   function cervLigar(c) {
     const pend = cervPendencias(), C = cervBase();
     const grava = (i, v) => { const x = pend[i]; if (!x) return; const k = x.p.ch + '|' + x.p.slot, e = C.entradas[k] = C.entradas[k] || {}; e['e' + x.k] = v; try { salvarEstado(); } catch (er) { /* ignora */ } renderizarDegustacoes(); };
-    c.querySelectorAll('[data-cerv-ent]').forEach(b => b.onclick = () => { const i = +b.dataset.cervEnt, el = c.querySelector('#cerv-e-' + i), v = el && el.value !== '' ? Math.round(+el.value) : NaN; if (isNaN(v) || v < 0) { if (el) { el.style.borderColor = '#C0392B'; el.focus(); } return; } grava(i, v); });
-    c.querySelectorAll('[data-cerv-nao]').forEach(b => b.onclick = () => grava(+b.dataset.cervNao, 0));
+    const grava2 = lista => { let n = 0; lista.forEach(([i, v]) => { const x = pend[i]; if (!x) return; const k = x.p.ch + '|' + x.p.slot, e = C.entradas[k] = C.entradas[k] || {}; e['e' + x.k] = v; n++; }); if (n) { try { salvarEstado(); } catch (er) { /* ignora */ } renderizarDegustacoes(); } };
+    c.querySelectorAll('[data-cerv-salvar]').forEach(b => b.onclick = () => { const l = []; pend.forEach((x, i) => { const el = c.querySelector('#cerv-e-' + i); if (el && el.value !== '' && !isNaN(+el.value) && +el.value >= 0) l.push([i, Math.round(+el.value)]); }); if (!l.length) { const el = c.querySelector('#cerv-e-0'); if (el) { el.style.borderColor = '#C0392B'; el.focus(); } return; } grava2(l); });
+    c.querySelectorAll('[data-cerv-nenhuma]').forEach(b => b.onclick = () => grava2(pend.map((x, i) => [i, 0])));
   }
   function cervXLSX(wb) {
     const V = cervVisao(); if (!V.L.length) return;
@@ -6209,8 +6216,10 @@
     const arq = {}; C.contagens.forEach(c => { const a = arq[c.arquivo || '(sem arquivo)'] = arq[c.arquivo || '(sem arquivo)'] || { n: 0, ds: new Set() }; a.n++; a.ds.add(c.data); });
     el.innerHTML = `<div class="card" style="border-left:4px solid #1F7A4D;"><h2>Estoque Tarks Beer (Tenda)</h2>
       <p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;">Para carregar, use "Anexar relatórios" acima: o sistema reconhece pelo cabeçalho a planilha de estoque da Pacto e o relatório de estoque da JR (coluna Estoque Uni, convertida em caixas de 12). A primeira contagem é o ponto de partida; cada nova planilha fecha a semana anterior.</p>
-      <p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;">Ao subir o relatório de estoque da loja (que não traz data), o sistema pergunta o mês e a semana a que as quantidades se referem (a sugestão é a semana que acabou de fechar; você pode alterar).</p>
+      <p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;">Ao subir o relatório de estoque da loja (que não traz data), o sistema pergunta se o estoque é inicial ou final, o mês e a semana a que as quantidades se referem (a sugestão é a semana que acabou de fechar; você pode alterar).</p>
+      ${C.contagens.length ? '<div style="margin:6px 0;"><button type="button" id="cerv-limpar" style="border:1px solid #C0392B;background:#fff;color:#C0392B;border-radius:4px;padding:4px 10px;font-size:12px;cursor:pointer;">Apagar todas as contagens e entradas e recomeçar</button></div>' : ''}
       ${Object.entries(arq).map(([n, a]) => `<div style="display:flex;gap:8px;align-items:baseline;padding:4px 0;border-top:1px solid #E3EEE8;font-size:12px;text-transform:none;flex-wrap:wrap;"><span style="flex:1 1 260px;">${esc(n)} · ${a.n} contagem(ns) · ${[...a.ds].sort().map(promoDataBR).join(', ')}</span><button type="button" data-cerv-rm="${esc(n)}" style="border:none;background:none;color:#C0392B;cursor:pointer;font-size:12px;">remover</button></div>`).join('')}</div>`;
+    const lp = el.querySelector('#cerv-limpar'); if (lp) lp.onclick = () => { if (!confirm('Apagar TODAS as contagens e entradas do estoque Tarks Beer (Tenda)? Depois é só carregar os arquivos de novo.')) return; C.contagens = []; C.entradas = {}; try { salvarEstado(); } catch (e) { /* ignora */ } cervAdminCard(el); };
     el.querySelectorAll('[data-cerv-rm]').forEach(b => b.onclick = () => { const n = b.dataset.cervRm; if (!confirm('Remover as contagens do arquivo "' + n + '"?')) return; C.contagens = C.contagens.filter(c => (c.arquivo || '(sem arquivo)') !== n); try { salvarEstado(); } catch (e) { /* ignora */ } cervAdminCard(el); });
   }
 </script>
