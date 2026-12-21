@@ -5919,6 +5919,7 @@
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(resumo), 'Resumo');
     const det = [['Loja', 'Código', 'Degustação', 'Estoque inicial (fardos)', 'Estoque final (fardos)', 'Vendido (fardos)', 'Situação']].concat(L.map(l => [l.nome, l.cod, l.degs.length ? 'D' : '', l.aus ? 'info ausente' : f(l.ini), l.aus ? 'info ausente' : l.st === 'ver' ? 'verificando' : f(l.fim), l.st === 'ver' ? 'verificando' : l.st === 'conf' ? 'conferir' : f(l.v), l.st === 'ok' ? 'ok' : l.st === 'ver' ? 'verificando' : 'estoque final maior que o inicial']));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(det), 'Loja a loja'); if (typeof cervXLSX === 'function') cervXLSX(wb);
+    if (!L.length && wb.SheetNames.length > 2) { ['Resumo', 'Loja a loja'].forEach(n => { const i = wb.SheetNames.indexOf(n); if (i >= 0) { wb.SheetNames.splice(i, 1); delete wb.Sheets[n]; } }); }
     XLSX.writeFile(wb, 'Acoes_Promocionais_' + V.rot.replace(/[^A-Za-z0-9]+/g, '_') + '.xlsx');
   }
 
@@ -7128,8 +7129,9 @@
     const oX = window.cervXLSX; window.cervXLSX = function (wb) {
       if (typeof oX === 'function') oX.apply(this, arguments);
       try { const V = carfVisao(); if (!V.ps.length) return; const f = n => +(n / CARF_FARDO).toFixed(1), L = V.L.slice().sort((a, b) => (b.idx == null ? -1 : b.idx) - (a.idx == null ? -1 : a.idx));
-        const rows = [['Giro Carrefour · ' + promoPerTxt()], ['Fardo de ' + CARF_FARDO + ' un. Índice de giro = vendido ÷ estoque inicial (só onde não houve entrada); ↑ = estoque subiu (entrada), fora do giro.'], [], ['Loja', 'Rede', 'Estoque inicial (fardos)', 'Vendido (fardos)', 'Índice de giro'].concat(CARF_SKUS.map(k => k.nome))].concat(L.map(l => [l.nome, l.rede, f(l.est), f(l.g), l.idx == null ? '' : +l.idx.toFixed(3)].concat(CARF_SKUS.map(k => l.p[k.cod].e > 0 ? '↑ +' + f(l.p[k.cod].e) : f(l.p[k.cod].g))))).concat([['TOTAL', '', f(V.L.reduce((n, l) => n + l.est, 0)), f(V.L.reduce((n, l) => n + l.g, 0)), ''].concat(CARF_SKUS.map(k => f(V.T[k.cod].g)))]);
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Carrefour'); } catch (e) { /* ignora */ }
+        const rows = [['Giro Carrefour · ' + promoPerTxt()], ['Fardo de ' + CARF_FARDO + ' un. Índice de giro = vendido ÷ estoque inicial (só onde não houve entrada); ↑ = estoque subiu (entrada), fora do giro.'], [], ['Loja', 'Rede', 'Estoque inicial (fardos)', 'Vendido (fardos)', 'Índice de giro'].concat(CARF_SKUS.map(k => k.nome))].concat(L.map(l => [l.nome, l.rede, f(l.est), f(l.g), l.idx == null ? '' : +l.idx.toFixed(3)].concat(CARF_SKUS.map(k => l.p[k.cod].e > 0 ? '↑ +' + f(l.p[k.cod].e) : f(l.p[k.cod].g))))).concat([['TOTAL', '', f(V.L.reduce((n, l) => n + l.est, 0)), f(V.L.reduce((n, l) => n + l.g, 0)), (() => { const ib = V.L.reduce((n, l) => n + (l.ib || 0), 0); return ib > 0 ? +(V.L.reduce((n, l) => n + (l.idx == null ? 0 : l.g), 0) / ib).toFixed(3) : ''; })()].concat(CARF_SKUS.map(k => f(V.T[k.cod].g)))]);
+        const ws = XLSX.utils.aoa_to_sheet(rows); for (let r = 4; r < rows.length; r++) { const c = ws[XLSX.utils.encode_cell({ r, c: 4 })]; if (c && typeof c.v === 'number') c.z = '0.0%'; }
+        XLSX.utils.book_append_sheet(wb, ws, 'Carrefour'); } catch (e) { /* ignora */ }
     };
   })();
 </script>
