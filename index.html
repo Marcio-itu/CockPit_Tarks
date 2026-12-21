@@ -6144,6 +6144,7 @@
           const ini = cervFd(A['q' + k]), fim = cervFd(B['q' + k]), ent = e['e' + k] == null ? null : e['e' + k];
           let st = 'ok', v = null;
           if (ini == null || fim == null) st = 'ver';
+          else if (ini === 0 && fim === 0 && !ent) st = 'nd'; // loja sem esse produto nas duas contagens: sem controle, não é "vendeu zero"
           else if (ent == null && fim > ini) st = 'pend';
           else { v = ini + (ent || 0) - fim; if (v < 0) { st = 'conf'; v = null; } }
           prod[k] = { ini, fim, ent, st, v };
@@ -6195,7 +6196,17 @@
       if (n) { usados.add(n); if (n.nSem === 1 && n.prod['350'].st !== 'ver') h.prod['350'] = n.prod['350']; }
       out.push(h);
     });
-    novos.forEach(n => { if (!usados.has(n)) out.push(n); });
+    novos.forEach(n => {
+      if (!usados.has(n) && n.nSem > 1) { // a contagem anterior é anterior a um estoque final já conhecido (histórico): o período começa nele
+        const h = hist.find(x => x.ch === n.ch && x.slot === promoSomaDias(n.slot, -7) && x.prod['269'].st === 'ok' && x.dB >= n.dA), q = n.prod['269'];
+        if (h && q.fim != null && q.st !== 'ver') {
+          const I = h.prod['269'].fim, ent = q.ent; let st = 'ok', v = null;
+          if (ent == null && q.fim > I) st = 'pend'; else { v = I + (ent || 0) - q.fim; if (v < 0) { st = 'conf'; v = null; } }
+          n.prod['269'] = { ini: I, fim: q.fim, ent, st, v }; n.nSem = 1; n.dA = h.dB; n.nota = 'estoque inicial = final da semana anterior (histórico)';
+        }
+      }
+      if (!usados.has(n)) out.push(n);
+    });
     return out;
   }
   const cervIni350 = () => { const ds = cervContagens().filter(c => c.q350 != null).map(c => c.data).sort(); return ds.length ? promoDataBR(ds[0]).slice(0, 5) : ''; };
