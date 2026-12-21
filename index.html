@@ -5045,6 +5045,8 @@
     if (typeof promoAdminCard === 'function') promoAdminCard(ep);
     let ev = document.getElementById('cerv-admin'); if (!ev) { ev = document.createElement('div'); ev.id = 'cerv-admin'; c.appendChild(ev); }
     if (typeof cervAdminCard === 'function') cervAdminCard(ev);
+    let ec = document.getElementById('carf-admin'); if (!ec) { ec = document.createElement('div'); ec.id = 'carf-admin'; c.appendChild(ec); }
+    if (typeof carfAdminCard === 'function') carfAdminCard(ec);
   }
   function degAdminCard(el) {
     const todas = degLista(), pool = degPoolBooks(), redes = [...pool.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
@@ -5772,7 +5774,7 @@
     if (promoModo === 'semana') { const man = promoBase().acoes.find(a => a.id === promoSemSel); if (man) L = L.concat(promoLinhasCod(man)); }
     const b = promoNorm(promoBusca); if (b) L = L.filter(l => promoNorm(l.nome + ' ' + (l.redeNome || '') + ' ' + (l.lojaSis || '')).includes(b));
     L.sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR', { numeric: true }));
-    return { L, evo, rot, per, semanas, mes, parcial: L.filter(l => l.st === 'ok' && (l.nver || l.nconf)).length, semRede: L.filter(l => !l.rede).length, vazio: !todos.length && !promoBase().acoes.length && !(typeof cervTem === 'function' && cervTem()) };
+    return { L, evo, rot, per, semanas, mes, parcial: L.filter(l => l.st === 'ok' && (l.nver || l.nconf)).length, semRede: L.filter(l => !l.rede).length, vazio: !todos.length && !promoBase().acoes.length && !(typeof cervTem === 'function' && cervTem()) && !(typeof carfBase === 'function' && carfBase().snaps.length) };
   }
 
   // Controles de período compartilhados pelas duas áreas (ações promocionais e detalhe das degustações)
@@ -5886,7 +5888,7 @@
       <p style="font-size:12px;color:var(--cor-texto-secundario);margin-top:8px;text-transform:none;">Período: <strong>${esc(V.per)}</strong>${promoBusca ? ' · filtro: <strong>' + esc(promoBusca) + '</strong>' : ''}. Vendido = estoque inicial − final, fechado por semana. Fardo = 12 unidades.</p>${V.evo && L1m.length ? `<p style="font-size:12px;color:#1F6F4A;margin-top:4px;text-transform:none;">↗ Mesma campanha da semana anterior em <strong>${V.evo.n} loja(s)</strong> (estoque inicial repetido): acumulado de <strong>${V.evo.acum} fardos</strong>, sendo ${V.evo.antes} até a semana anterior e <strong>${V.evo.nesta} nesta semana</strong>.</p>` : ''}
       ${L1m.length ? `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">${cx('Estoque inicial', promoPF(T.ini) || '0', 'fardos · ' + (T.n - T.nAus) + ' loja(s)', '#2980B9')}${cx('Estoque final', promoPF(T.fim) || '0', 'fardos', '#8E44AD')}${cx('Vendido', promoPF(T.v) || '0', 'fardos no período', '#1E7B4A')}</div>` : ''}
       ${avisos ? `<p style="font-size:12px;color:#B9770E;margin-top:8px;text-transform:none;">${esc(avisos)}.</p>` : ''}</div>
-      ${typeof cervHTML === 'function' ? cervHTML() : ''}${L1m.length || (!nMon && !(typeof cervPeriodos === 'function' && cervPeriodos().length)) ? `<div class="card"><h2>Giro Tarks Beer · ${esc(cervPerRot().toUpperCase())}</h2>${L1m.length ? '' : '<p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;">Nenhuma loja com estoque inicial e final neste período.</p>'}<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#F8F9FA;font-size:11px;text-transform:uppercase;"><th style="${th}text-align:left;">Loja</th><th style="${th}text-align:center;" title="Verde = houve degustação nesta loja. Clique para ver.">Lojas com degustação</th><th style="${th}">Estoque inicial (fardos)</th><th style="${th}">Estoque final (fardos)</th><th style="${th}">Vendido (fardos)</th><th style="${th}" title="Soma do vendido de todas as lojas da mesma rede">Vendido na rede (fardos)</th></tr></thead><tbody>${lin}<tr style="background:#F8F9FA;font-weight:bold;"><td style="${td}text-align:left;">Total (lojas confirmadas)</td><td style="${td}"></td><td style="${td}">${promoPF(TQ.ini)}</td><td style="${td}">${promoPF(TQ.fim)}</td><td style="${td}font-size:16px;">${promoPF(TQ.v)}</td><td style="${td}"></td></tr></tbody></table></div></div>` : ''}${bloco2}`;
+      ${typeof cervHTML === 'function' ? cervHTML() : ''}${typeof carfHTML === 'function' ? carfHTML() : ''}${L1m.length || (!nMon && !(typeof cervPeriodos === 'function' && cervPeriodos().length) && !(typeof carfBase === 'function' && carfBase().snaps.length)) ? `<div class="card"><h2>Giro Tarks Beer · ${esc(cervPerRot().toUpperCase())}</h2>${L1m.length ? '' : '<p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;">Nenhuma loja com estoque inicial e final neste período.</p>'}<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#F8F9FA;font-size:11px;text-transform:uppercase;"><th style="${th}text-align:left;">Loja</th><th style="${th}text-align:center;" title="Verde = houve degustação nesta loja. Clique para ver.">Lojas com degustação</th><th style="${th}">Estoque inicial (fardos)</th><th style="${th}">Estoque final (fardos)</th><th style="${th}">Vendido (fardos)</th><th style="${th}" title="Soma do vendido de todas as lojas da mesma rede">Vendido na rede (fardos)</th></tr></thead><tbody>${lin}<tr style="background:#F8F9FA;font-weight:bold;"><td style="${td}text-align:left;">Total (lojas confirmadas)</td><td style="${td}"></td><td style="${td}">${promoPF(TQ.ini)}</td><td style="${td}">${promoPF(TQ.fim)}</td><td style="${td}font-size:16px;">${promoPF(TQ.v)}</td><td style="${td}"></td></tr></tbody></table></div></div>` : ''}${bloco2}`;
   }
   // Moldura da aba: ações promocionais em cima; o painel antigo de degustações vai para um bloco recolhido.
   function renderizarDegustacoes() {
@@ -6038,7 +6040,8 @@
   // Relatório de estoque da JR nas lojas Tenda (colunas Material, Descrição, Filial, Estoque Uni...): lê a coluna "Estoque Uni"
   // (unidades) só dos SKUs Tarks Beer 269 e 350 nas 5 lojas monitoradas (Filial = código CTxx); a data vem do campo do Admin.
   // Pergunta (janela própria, sem alert do navegador): as quantidades são o estoque INICIAL ou FINAL, e de qual semana (segunda a domingo).
-  function cervPergunta(arquivo, dArq, resumo) {
+  function cervPergunta(arquivo, dArq, resumo, opc) {
+    opc = opc || {};
     return new Promise(res => {
       const hj = new Date(), iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), hoje = iso(hj);
       const dow = hj.getDay(), M0 = promoSegundaDe(hoje), W0 = (dow >= 1 && dow <= 4) ? promoSomaDias(M0, -7) : M0; // sugestão: a semana que acabou de fechar
@@ -6047,10 +6050,10 @@
       const meses = []; for (let k = -6; k <= 1; k++) { const dd = new Date(hj.getFullYear(), hj.getMonth() + k, 1); meses.push(dd.getFullYear() + '-' + String(dd.getMonth() + 1).padStart(2, '0')); }
       const semanasDo = mes => { const out = [], ini = promoSomaDias(promoSegundaDe(mes + '-01'), -14); for (let n = 0; n < 12; n++) { const m = promoSomaDias(ini, n * 7); if (mesDe(m) === mes) out.push(m); } return out; };
       const rot = m => { let r = ''; try { r = String(promoSemRot(m, false)); } catch (e) { r = ''; } return (r && !/undefined|NaN/.test(r) ? r + ' · ' : '') + promoDataBR(m) + ' a ' + promoDataBR(promoSomaDias(m, 6)); };
-      const primeira = !cervTem(), Wini = primeira ? promoSomaDias(W0, 7) : W0, mesIni = mesDe(Wini), avisoArq = dArq && dArq < promoSomaDias(hoje, -3) ? `<div style="background:#FEF5E7;border:1px solid #F5CBA7;border-radius:6px;padding:6px 8px;font-size:12px;margin:8px 0;">Atenção: este arquivo foi gerado em ${promoDataBR(dArq)}. Confira se a semana escolhida é a do estoque que ele mostra.</div>` : '';
+      const primeira = opc.primeira != null ? opc.primeira : !cervTem(), Wini = primeira ? promoSomaDias(W0, 7) : W0, mesIni = mesDe(Wini), avisoArq = dArq && dArq < promoSomaDias(hoje, -3) ? `<div style="background:#FEF5E7;border:1px solid #F5CBA7;border-radius:6px;padding:6px 8px;font-size:12px;margin:8px 0;">Atenção: este arquivo foi gerado em ${promoDataBR(dArq)}. Confira se a semana escolhida é a do estoque que ele mostra.</div>` : '';
       const bg = document.createElement('div'); bg.id = 'cerv-modal'; bg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
       bg.innerHTML = `<div style="background:#fff;border-radius:10px;max-width:520px;width:100%;padding:18px 20px;border-top:5px solid #1F7A4D;font-size:14px;text-transform:none;">
-        <div style="font-weight:bold;font-size:16px;margin-bottom:6px;">Estoque Tarks Beer (Tenda)</div>
+        <div style="font-weight:bold;font-size:16px;margin-bottom:6px;">${esc(opc.titulo || 'Estoque Tarks Beer (Tenda)')}</div>
         <div style="font-size:12px;color:#666;margin-bottom:6px;">${esc(arquivo)}${resumo ? ' · ' + esc(resumo) : ''}</div>${avisoArq}
         <div style="margin:10px 0 4px;">Esse estoque é:</div>
         <label style="display:inline-block;margin:0 16px 0 0;"><input type="radio" name="cerv-tipo" value="inicial"${primeira ? ' checked' : ''}> <b>Inicial</b> da semana</label>
@@ -6059,7 +6062,7 @@
         <select id="cerv-mes" style="width:100%;padding:6px;">${meses.map(m => `<option value="${m}"${m === mesIni ? ' selected' : ''}>${MESES[+m.slice(5) - 1]}/${m.slice(0, 4)}</option>`).join('')}</select>
         <div style="margin:10px 0 4px;">Semana (segunda a domingo)</div>
         <select id="cerv-sem" style="width:100%;padding:6px;"></select>
-        <div style="font-size:11px;color:#666;margin-top:8px;">O estoque final de uma semana é também o inicial da seguinte. O giro aparece quando há o inicial e o final da mesma semana.</div>
+        ${opc.dup ? '<label id="cerv-dup-l" style="display:block;margin-top:10px;font-size:13px;"><input type="checkbox" id="cerv-dup" checked> Usar também como estoque <b>inicial</b> da semana seguinte</label>' : ''}<div style="font-size:11px;color:#666;margin-top:8px;">O estoque final de uma semana é também o inicial da seguinte. O giro aparece quando há o inicial e o final da mesma semana.</div>
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;"><button type="button" id="cerv-cancel" style="padding:7px 14px;">Cancelar</button><button type="button" id="cerv-ok" style="padding:7px 14px;background:#1F7A4D;color:#fff;border:none;border-radius:6px;">Confirmar</button></div></div>`;
       document.body.appendChild(bg);
       const selM = bg.querySelector('#cerv-mes'), selS = bg.querySelector('#cerv-sem');
@@ -6067,7 +6070,9 @@
       let tocou = false; monta(Wini); selM.onchange = () => { tocou = true; monta(''); }; selS.onchange = () => { tocou = true; };
       bg.querySelectorAll('input[name="cerv-tipo"]').forEach(r => r.onchange = () => { if (tocou) return; const w = r.value === 'inicial' ? promoSomaDias(W0, 7) : W0; selM.value = mesDe(w); monta(w); });
       const fim = v => { bg.remove(); res(v); };
-      bg.querySelector('#cerv-ok').onclick = () => fim(selS.value ? { semana: selS.value, tipo: bg.querySelector('input[name="cerv-tipo"]:checked').value } : null);
+      const tg = () => { const l = bg.querySelector('#cerv-dup-l'); if (l) l.style.display = bg.querySelector('input[name="cerv-tipo"]:checked').value === 'final' ? 'block' : 'none'; };
+      bg.querySelectorAll('input[name="cerv-tipo"]').forEach(r => r.addEventListener('change', tg)); tg();
+      bg.querySelector('#cerv-ok').onclick = () => fim(selS.value ? { semana: selS.value, tipo: bg.querySelector('input[name="cerv-tipo"]:checked').value, dup: !!(bg.querySelector('#cerv-dup') && bg.querySelector('#cerv-dup').checked) } : null);
       bg.querySelector('#cerv-cancel').onclick = () => fim(null);
     });
   }
@@ -7001,6 +7006,113 @@
   }
 </script>
 <!-- ═══ FIM SUBBLOCO 09 ═══ -->
+<!-- ═══ SUBBLOCO 19 — GIRO CARREFOUR (FAZLOG) ═══ -->
+<script>
+  // Estoque do Carrefour (relatório da FAZLOG: ITEM, SITE_SIGLA, SITE_REDE, QTD_ESTQ_UNIDADE). Só estoque inicial e final: giro = inicial − final.
+  // Loja/produto com estoque maior no final = entrada (↑): fica fora do giro. Guardado em Estado.promo.carf.snaps.
+  const CARF_FARDO = 6;
+  const CARF_SKUS = [{ cod: '4019768', nome: 'Tubaína 2 L' }, { cod: '5949548', nome: 'Tubaína Zero 2 L' }, { cod: '4019806', nome: 'Guaraná 2 L' }, { cod: '5946751', nome: 'Frutarks 1,5 L' }];
+  const carfBase = () => { const P = promoBase(); if (!P.carf || !Array.isArray(P.carf.snaps)) P.carf = { snaps: [] }; return P.carf; };
+  const carfFmt = n => n == null ? '-' : Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ',');
+  const carfIso = v => { if (v instanceof Date && !isNaN(v)) return v.toISOString().slice(0, 10); const m = String(v || '').match(/^(\d{2})[-\/](\d{2})[-\/](\d{4})/); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
+
+  async function carfTentaArquivo(file) {
+    if (typeof XLSX === 'undefined') return null;
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+    let hit = null;
+    for (const n of wb.SheetNames) {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, cellDates: true, defval: '' });
+      const hi = rows.findIndex(r => r.some(c => /^SITESIGLA/.test(promoNorm(c))) && r.some(c => /^QTDESTQ/.test(promoNorm(c))) && r.some(c => promoNorm(c) === 'ITEM'));
+      if (hi >= 0) { hit = { rows, hi }; break; }
+    }
+    if (!hit) return null;
+    const cab = hit.rows[hit.hi].map(promoNorm), ix = rx => cab.findIndex(c => rx.test(c));
+    const ci = ix(/^ITEM$/), cd = ix(/^DATA$/), cs = ix(/^SITESIGLA/), cn = ix(/^SITEDESC/), cr = ix(/^SITEREDE/), cq = ix(/^QTDESTQ/);
+    const lojas = {}; let outros = 0, dArq = '';
+    hit.rows.slice(hit.hi + 1).forEach(r => {
+      const sig = String(r[cs] || '').trim().toUpperCase(); if (!sig) return;
+      const cod = String(r[ci] || '').trim(), sku = CARF_SKUS.find(k => k.cod === cod); if (!sku) { outros++; return; }
+      const nome = String(r[cn] || sig).replace(/\s+/g, ' ').trim(), L = lojas[sig] = lojas[sig] || { n: nome, r: String(r[cr] || '').trim().toUpperCase(), q: {} };
+      const v = typeof r[cq] === 'number' ? r[cq] : promoNum(r[cq]); L.q[cod] = (L.q[cod] || 0) + (v == null || isNaN(v) ? 0 : v);
+      if (!dArq) dArq = carfIso(r[cd]);
+    });
+    const nL = Object.keys(lojas).length; if (!nL) return { msg: file.name + ': reconheci o estoque do Carrefour, mas nenhuma linha tem os 4 produtos monitorados' };
+    const B = carfBase(), primeira = !B.snaps.length;
+    const pos = await cervPergunta(file.name, dArq, nL + ' loja(s) · ' + (dArq ? 'estoque de ' + promoDataBR(dArq) : ''), { titulo: 'Estoque Carrefour (FAZLOG)', primeira, dup: true });
+    if (!pos) return { msg: file.name + ': carga cancelada, nada foi gravado' };
+    const W = pos.semana, grava = (tipo, sem) => { B.snaps = B.snaps.filter(x => !(x.tipo === tipo && x.sem === sem)); B.snaps.push({ id: Date.now() + '-' + tipo + sem, arq: file.name, sem, tipo, em: new Date().toISOString(), lojas }); };
+    grava(pos.tipo, W); let extra = '';
+    if (pos.tipo === 'final' && pos.dup) { grava('inicial', promoSomaDias(W, 7)); extra = ' e como estoque inicial da semana de ' + promoDataBR(promoSomaDias(W, 7)) + ' a ' + promoDataBR(promoSomaDias(W, 13)); }
+    try { promoModo = 'semana'; promoSemSel = W; } catch (e) { /* ignora */ }
+    try { salvarEstado(); } catch (e) { /* ignora */ }
+    const per = carfPeriodo(W);
+    return { msg: 'Estoque Carrefour: ' + nL + ' loja(s), ' + pos.tipo + ' da semana de ' + promoDataBR(W) + ' a ' + promoDataBR(promoSomaDias(W, 6)) + extra + (outros ? ' (' + outros + ' linha(s) de outros produtos desconsideradas)' : '')
+      + (per ? '. Giro da semana calculado: ' + per.nSoLoja + ' loja(s) fora do cálculo por falta de linha em um dos estoques' : '. Falta o estoque ' + (pos.tipo === 'inicial' ? 'final' : 'inicial') + ' dessa semana para calcular o giro') };
+  }
+
+  // Giro de uma semana W: precisa do estoque inicial e do final da semana. Loja que só aparece em um dos dois fica de fora.
+  function carfPeriodo(W) {
+    const S = carfBase().snaps, pick = t => S.filter(x => x.tipo === t && x.sem === W).sort((a, b) => a.em.localeCompare(b.em)).pop();
+    const I = pick('inicial'), F = pick('final'); if (!I || !F) return null;
+    const lojas = {}; let nSoLoja = 0;
+    Object.keys(I.lojas).forEach(sig => {
+      if (!F.lojas[sig]) { nSoLoja++; return; }
+      const o = lojas[sig] = { sig, nome: I.lojas[sig].n, rede: I.lojas[sig].r, p: {} };
+      CARF_SKUS.forEach(k => { const i = I.lojas[sig].q[k.cod] || 0, f = F.lojas[sig].q[k.cod] || 0; o.p[k.cod] = f > i ? { g: 0, e: f - i, i, f } : { g: i - f, e: 0, i, f }; });
+    });
+    Object.keys(F.lojas).forEach(sig => { if (!I.lojas[sig]) nSoLoja++; });
+    return { W, lojas, nSoLoja, dI: I.arq, dF: F.arq };
+  }
+  const carfSemanas = () => [...new Set(carfBase().snaps.map(x => x.sem))].sort();
+  const carfNaVisao = W => (typeof noPerHist === 'function') ? noPerHist({ slot: W }) : true;
+  function carfVisao() {
+    promoAjusta();
+    const ps = carfSemanas().filter(carfNaVisao).map(carfPeriodo).filter(Boolean), lj = {}, T = {};
+    CARF_SKUS.forEach(k => { T[k.cod] = { g: 0, e: 0, nE: 0 }; });
+    ps.forEach(p => Object.values(p.lojas).forEach(l => {
+      const o = lj[l.sig] = lj[l.sig] || { sig: l.sig, nome: l.nome, rede: l.rede, p: {} };
+      CARF_SKUS.forEach(k => { const q = l.p[k.cod], a = o.p[k.cod] = o.p[k.cod] || { g: 0, e: 0 }; a.g += q.g; a.e += q.e; T[k.cod].g += q.g; if (q.e > 0) { T[k.cod].e += q.e; T[k.cod].nE++; } });
+    }));
+    return { ps, L: Object.values(lj).sort((a, b) => a.nome.localeCompare(b.nome)), T, nLojas: Object.keys(lj).length };
+  }
+  function carfHTML() {
+    const B = carfBase(); if (!B.snaps.length) return '';
+    const V = carfVisao(), ok = V.ps.length > 0, VER = '#1F6B43', FUN = ['#CDEBD6', '#E6F5EA', '#CDEBD6', '#E6F5EA'];
+    const fd = u => Math.round(u / CARF_FARDO), tot = CARF_SKUS.reduce((n, k) => n + V.T[k.cod].g, 0), nEnt = CARF_SKUS.reduce((n, k) => n + V.T[k.cod].nE, 0);
+    const tile = (rot, val, sub, cor) => `<div style="flex:1;min-width:150px;padding:14px 8px;background:${cor};border-radius:8px;text-align:center;"><div style="font-size:12px;color:${VER};text-transform:uppercase;font-weight:bold;">${esc(rot)}</div><div style="font-family:var(--fonte-titulo);font-size:clamp(28px,3.4vw,44px);font-weight:900;color:${VER};line-height:1.1;margin:4px 0;white-space:nowrap;">${val}</div><div style="font-size:11px;color:var(--cor-texto-secundario);text-transform:none;">${sub}</div></div>`;
+    const arr = '<span title="estoque final maior que o inicial: teve entrada" style="color:#B9770E;font-size:.75em;"> ↑</span>';
+    const tiles = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">${CARF_SKUS.map((k, i) => tile(k.nome, ok ? fd(V.T[k.cod].g) : '–', ok ? 'fardos vendidos' + (V.T[k.cod].nE ? '<div style="margin-top:3px;color:#B9770E;">↑ ' + V.T[k.cod].nE + ' loja(s) com entrada</div>' : '') : 'fardos vendidos', FUN[i])).join('')}${tile('Total', ok ? fd(tot) : '–', ok ? 'fardos vendidos' : 'fardos vendidos', '#DDF0E3')}</div>`;
+    const aviso = ok ? '' : `<p style="font-size:13px;color:var(--cor-texto-secundario);text-transform:none;margin:10px 0 0;">${promoModo === 'semana' && B.snaps.some(x => x.sem === promoSemSel) ? 'Estoque ' + (B.snaps.some(x => x.sem === promoSemSel && x.tipo === 'inicial') ? 'inicial' : 'final') + ' desta semana carregado. O giro aparece assim que o estoque ' + (B.snaps.some(x => x.sem === promoSemSel && x.tipo === 'inicial') ? 'final' : 'inicial') + ' dela for carregado.' : 'Esta semana ainda não tem giro do Carrefour calculado.'}</p>`;
+    const gE = 'border-left:2px solid #fff;', tdc = 'padding:7px 10px;text-align:center;border-bottom:1px solid #EEF0EF;';
+    const cel = (a, k) => a.e > 0 ? `<td title="estoque final maior que o inicial em ${carfFmt(+(a.e / CARF_FARDO).toFixed(1))} fardo(s): teve entrada" style="${tdc}${gE}color:#B9770E;">↑ <span style="font-size:11px;">+${carfFmt(+(a.e / CARF_FARDO).toFixed(1))}</span></td>` : `<td style="${tdc}${gE}font-weight:bold;color:${VER};">${carfFmt(+(a.g / CARF_FARDO).toFixed(1))}</td>`;
+    const lin = V.L.map(l => `<tr><td style="${tdc}text-align:left;font-weight:bold;">${esc(l.nome)} <span style="font-weight:normal;font-size:10px;color:#999;">${l.rede === 'SUP' ? 'super' : 'hiper'}</span></td>${CARF_SKUS.map(k => cel(l.p[k.cod], k)).join('')}</tr>`).join('');
+    const tabela = ok ? `<div style="margin-top:10px;border:1px solid #DDE7E0;border-radius:8px;overflow:hidden;"><div style="overflow-x:auto;max-height:520px;overflow-y:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead style="position:sticky;top:0;"><tr><th style="padding:8px 10px;text-align:left;font-size:11px;text-transform:uppercase;background:#fff;color:var(--cor-texto-secundario);">Vendido no período (fardos)</th>${CARF_SKUS.map((k, i) => `<th style="padding:8px 10px;text-align:center;background:${FUN[i]};color:${VER};font-size:11px;text-transform:uppercase;${gE}">${esc(k.nome)}</th>`).join('')}</tr></thead><tbody>${lin}<tr style="background:#F1F6F3;"><td style="${tdc}text-align:left;font-weight:bold;">TOTAL DAS ${V.nLojas} LOJAS</td>${CARF_SKUS.map(k => `<td style="${tdc}${gE}font-weight:bold;color:${VER};">${carfFmt(+(V.T[k.cod].g / CARF_FARDO).toFixed(1))}</td>`).join('')}</tr></tbody></table></div></div>
+      <p style="font-size:11px;color:var(--cor-texto-secundario);margin-top:8px;text-transform:none;">Fardo de ${CARF_FARDO} un. Vendido = estoque inicial − estoque final. ↑ = estoque final maior que o inicial (teve entrada): a loja fica fora do giro desse produto.${V.ps.some(p => p.nSoLoja) ? ' ' + V.ps.reduce((n, p) => n + p.nSoLoja, 0) + ' loja(s) fora do cálculo por aparecer em só um dos estoques.' : ''}</p>` : '';
+    return `<div class="card" id="carf-card" style="border-left:4px solid #1F7A4D;"><h2>Giro Carrefour <span style="color:#1F7A4D;margin-left:6px;">${esc(cervPerRot().toUpperCase())}</span></h2>${aviso}${tiles}${ok && nEnt ? `<p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;margin:8px 0 0;">${nEnt} combinação(ões) loja × produto com entrada ↑, fora do total: o total mostra só onde o estoque caiu.</p>` : ''}${tabela ? `<details style="margin-top:12px;"><summary style="cursor:pointer;font-weight:bold;font-size:13px;color:${VER};text-transform:none;">Ver por loja</summary>${tabela}</details>` : ''}</div>`;
+  }
+  function carfAdminCard(el) {
+    const B = carfBase(), arq = {}; B.snaps.forEach(x => { (arq[x.arq] = arq[x.arq] || []).push(x); });
+    el.innerHTML = `<div class="card" style="border-left:4px solid #1F7A4D;"><h2>Estoque Carrefour (FAZLOG)</h2>
+      <p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;">Use "Anexar relatórios" acima: o sistema reconhece a planilha da FAZLOG (aba com ITEM, SITE_SIGLA e QTD_ESTQ_UNIDADE) e pergunta se o estoque é inicial ou final e de qual semana. Giro = estoque inicial − final, em fardos de ${CARF_FARDO} un.</p>
+      ${B.snaps.length ? '<div style="margin:6px 0;"><button type="button" id="carf-limpar" style="border:1px solid #C0392B;background:#fff;color:#C0392B;border-radius:4px;padding:4px 10px;font-size:12px;cursor:pointer;">Apagar todos os estoques do Carrefour e recomeçar</button></div>' : ''}
+      ${Object.entries(arq).map(([n, l]) => `<div style="display:flex;gap:8px;align-items:baseline;padding:4px 0;border-top:1px solid #E3EEE8;font-size:12px;text-transform:none;flex-wrap:wrap;"><span style="flex:1 1 260px;">${esc(n)} · ${l.map(x => x.tipo + ' da semana de ' + promoDataBR(x.sem)).join(' · ')}</span><button type="button" data-carf-rm="${esc(n)}" style="border:1px solid #C0392B;background:#fff;color:#C0392B;border-radius:4px;padding:2px 8px;font-size:11px;cursor:pointer;">Remover</button></div>`).join('')}</div>`;
+    const sv = () => { try { salvarEstado(); } catch (e) { /* ignora */ } carfAdminCard(el); };
+    const lp = el.querySelector('#carf-limpar'); if (lp) lp.onclick = () => { if (!confirm('Apagar TODOS os estoques do Carrefour? Depois é só carregar os arquivos de novo.')) return; B.snaps = []; sv(); };
+    el.querySelectorAll('[data-carf-rm]').forEach(b => b.onclick = () => { const n = b.dataset.carfRm; if (!confirm('Remover os estoques do arquivo "' + n + '"?')) return; B.snaps = B.snaps.filter(x => x.arq !== n); sv(); });
+  }
+  // Encaixe nos pontos que já existem: reconhecimento do arquivo, seletor de semanas/meses e Excel.
+  (function () {
+    const oT = window.cervTentaArquivo; if (typeof oT === 'function') window.cervTentaArquivo = async function (f) { let r = null; try { r = await carfTentaArquivo(f); } catch (e) { r = null; } return r || oT.apply(this, arguments); };
+    const oS = window.cervSlots; if (typeof oS === 'function') window.cervSlots = function () { return [...new Set(oS.apply(this, arguments).concat(carfSemanas()))].sort(); };
+    const oX = window.cervXLSX; window.cervXLSX = function (wb) {
+      if (typeof oX === 'function') oX.apply(this, arguments);
+      try { const V = carfVisao(); if (!V.ps.length) return; const f = n => +(n / CARF_FARDO).toFixed(1);
+        const rows = [['Giro Carrefour · ' + promoPerTxt()], ['Fardo de ' + CARF_FARDO + ' un. Vendido = inicial − final; ↑ = estoque subiu (entrada), fora do giro.'], [], ['Loja', 'Rede'].concat(CARF_SKUS.map(k => k.nome))].concat(V.L.map(l => [l.nome, l.rede].concat(CARF_SKUS.map(k => l.p[k.cod].e > 0 ? '↑ +' + f(l.p[k.cod].e) : f(l.p[k.cod].g))))).concat([['TOTAL', ''].concat(CARF_SKUS.map(k => f(V.T[k.cod].g)))]);
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Carrefour'); } catch (e) { /* ignora */ }
+    };
+  })();
+</script>
+<!-- ═══ FIM SUBBLOCO 19 ═══ -->
 <!-- ═══ SUBBLOCO 18 — DESEMPENHO ═══ -->
 <script>
   // Cálculos pesados (varrem todas as fotos e contagens) rodavam dezenas de vezes por atualização de tela.
