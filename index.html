@@ -5041,8 +5041,7 @@
     if (typeof grpAdminCard === 'function') grpAdminCard(eg);
     let el = document.getElementById('deg-admin'); if (!el) { el = document.createElement('div'); el.id = 'deg-admin'; c.appendChild(el); }
     degAdminCard(el);
-    let ep = document.getElementById('promo-admin'); if (!ep) { ep = document.createElement('div'); ep.id = 'promo-admin'; c.appendChild(ep); }
-    if (typeof promoAdminCard === 'function') promoAdminCard(ep);
+    { const ep = document.getElementById('promo-admin'); if (ep) ep.remove(); } // colagem manual de estoque foi retirada
     let ev = document.getElementById('cerv-admin'); if (!ev) { ev = document.createElement('div'); ev.id = 'cerv-admin'; c.appendChild(ev); }
     if (typeof cervAdminCard === 'function') cervAdminCard(ev);
     let ec = document.getElementById('carf-admin'); if (!ec) { ec = document.createElement('div'); ec.id = 'carf-admin'; c.appendChild(ec); }
@@ -5593,7 +5592,7 @@
   // Quantidades guardadas em UNIDADES; fardo = 12 unidades. Vendido = estoque inicial − final. Loja sem estoque final (ou com "-") fica "verificando" e fora dos totais.
   const PROMO_FARDO = 12;
   let promoSel = '', promoAbre = new Set(), promoMsg = '';
-  function promoBase() { if (!Estado.promo || !Array.isArray(Estado.promo.acoes)) Estado.promo = { acoes: [], mapa: {} }; if (!Estado.promo.mapa) Estado.promo.mapa = {}; return Estado.promo; }
+  function promoBase() { if (!Estado.promo || !Array.isArray(Estado.promo.acoes)) Estado.promo = { acoes: [], mapa: {} }; if (!Estado.promo.mapa) Estado.promo.mapa = {}; if (Estado.promo.acoes.length) Estado.promo.acoes = []; if (Object.keys(Estado.promo.mapa).length) Estado.promo.mapa = {}; return Estado.promo; }
   // Unidades por fardo (tabela de SKUs da JR Tarchiani): 2 L, 1,5 L e lata = 6; demais embalagens = 12. Sem tamanho no nome do produto, vale 12.
   function promoUnF(r) { const t = String((r && (r.produto || r.produtoRel)) || '').toLowerCase(), tr = String((r && r.produtoRel) || '').toLowerCase(), tn = (t + ' ' + tr).normalize('NFD').replace(/[̀-ͯ]/g, '');
     // Linha Tubaína (tradicional, Zero, Sabores, ou relatório com vários sabores): sempre fardo de 6, salvo 200 ml / 550 ml (fardo de 12 no cadastro)
@@ -5923,54 +5922,6 @@
     XLSX.writeFile(wb, 'Acoes_Promocionais_' + V.rot.replace(/[^A-Za-z0-9]+/g, '_') + '.xlsx');
   }
 
-  // ── Admin: carregar estoque e associar o código da loja à loja cadastrada ──
-  function promoAdminCard(el) {
-    const P = promoBase(), pool = degPoolBooks(), redes = [...pool.values()].sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR'));
-    if (!P.acoes.some(a => a.id === promoSel)) promoSel = P.acoes.length ? P.acoes.slice().sort((a, b) => (b.ini || '').localeCompare(a.ini || ''))[0].id : '';
-    const a = P.acoes.find(x => x.id === promoSel), cods = a ? Object.keys(a.est) : [];
-    const i = 'padding:5px;border:1px solid #CFD4D9;border-radius:4px;font-size:12px;';
-    const opAcoes = P.acoes.slice().sort((x, y) => (y.ini || '').localeCompare(x.ini || '')).map(x => `<option value="${esc(x.id)}" ${a && x.id === a.id ? 'selected' : ''}>${esc(x.nome || x.ini)}</option>`).join('');
-    const linhas = cods.map(c => {
-      const e = a.est[c], mp = P.mapa[c] || {}, rd = mp.rede ? pool.get(mp.rede) : null;
-      const selR = `<select data-pm="${esc(c)}" data-k="rede" style="${i}max-width:170px;${mp.rede ? '' : 'background:#FFF6D6;'}"><option value="">(sem vínculo)</option>${redes.map(r => `<option value="${esc(r.k)}" ${r.k === mp.rede ? 'selected' : ''}>${esc(r.nome)}</option>`).join('')}</select>`;
-      const selL = `<select data-pm="${esc(c)}" data-k="loja" style="${i}max-width:200px;"><option value="">(loja do estoque: ${esc(mp.nome || c)})</option>${rd ? rd.listaLojas.map(l => `<option value="${esc(l)}" ${l === mp.loja ? 'selected' : ''}>${esc(l)}</option>`).join('') : ''}</select>`;
-      return `<tr><td style="padding:4px;font-weight:bold;">${esc(c)}</td><td style="padding:4px;"><input data-pm="${esc(c)}" data-k="nome" value="${esc(mp.nome || '')}" placeholder="nome da loja" style="${i}width:150px;"></td><td style="padding:4px;">${selR}</td><td style="padding:4px;">${selL}</td><td style="padding:4px;"><input data-pe="${esc(c)}" data-k="ini" type="number" value="${e.ini == null ? '' : e.ini}" placeholder="s/info" style="${i}width:82px;"></td><td style="padding:4px;"><input data-pe="${esc(c)}" data-k="fim" type="number" value="${e.fim == null ? '' : e.fim}" placeholder="verificando" style="${i}width:92px;"></td><td style="padding:4px;"><button type="button" data-pdel="${esc(c)}" title="Tirar esta loja da ação" style="border:none;background:none;cursor:pointer;color:#C0392B;">✕</button></td></tr>`;
-    }).join('');
-    el.innerHTML = `<div class="card"><h2>Ações promocionais (estoque)</h2>
-      <p style="font-size:12px;color:var(--cor-texto-secundario);">Cole as linhas do Excel com <strong>código da loja, nome (opcional) e quantidade</strong>. Estoque inicial na quinta/sexta; final na segunda. Quantidade vazia ou "-" vira "verificando". Se a primeira coluna numérica for fardos, troque a unidade abaixo.</p>
-      ${promoMsg ? `<p style="font-size:12px;padding:6px 8px;background:#EAF1EE;border-radius:4px;">${esc(promoMsg)}</p>` : ''}
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0;"><select id="pa-sel" style="${i}"><option value="">Nova ação…</option>${opAcoes}</select>
-        <input id="pa-nome" placeholder="Nome da ação (ex.: Fim de semana 21 a 23/11)" value="${esc(a ? a.nome : '')}" style="${i}width:260px;">
-        <label style="font-size:12px;">Estoque inicial em <input id="pa-ini" type="date" value="${esc(a ? a.ini : '')}" style="${i}"></label>
-        <label style="font-size:12px;">final em <input id="pa-fim" type="date" value="${esc(a ? a.fim : '')}" style="${i}"></label>
-        <select id="pa-un" style="${i}"><option value="un">quantidades em unidades</option><option value="fd">quantidades em fardos</option></select>
-        ${a ? '<button type="button" id="pa-apaga" style="padding:6px 10px;border:1px solid #C0392B;background:#fff;color:#C0392B;border-radius:4px;cursor:pointer;font-size:12px;">Excluir ação</button>' : ''}</div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <div style="flex:1 1 300px;"><div style="font-size:12px;font-weight:bold;">Estoque inicial</div><textarea id="pa-t-ini" rows="5" placeholder="CT03&#9;AMOREIRA CAMPINAS&#9;650" style="width:100%;${i}"></textarea><button type="button" id="pa-l-ini" style="margin-top:4px;padding:6px 10px;border:none;background:var(--cor-primaria);color:#fff;border-radius:4px;font-weight:bold;cursor:pointer;font-size:12px;">Ler estoque inicial</button></div>
-        <div style="flex:1 1 300px;"><div style="font-size:12px;font-weight:bold;">Estoque final</div><textarea id="pa-t-fim" rows="5" placeholder="CT03&#9;AMOREIRA CAMPINAS&#9;512" style="width:100%;${i}"></textarea><button type="button" id="pa-l-fim" style="margin-top:4px;padding:6px 10px;border:none;background:var(--cor-primaria);color:#fff;border-radius:4px;font-weight:bold;cursor:pointer;font-size:12px;">Ler estoque final</button></div></div>
-      ${cods.length ? `<div style="overflow-x:auto;margin-top:12px;"><table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr style="background:#F8F9FA;font-size:11px;text-align:left;"><th>Código</th><th>Nome da loja</th><th>Rede cadastrada (Books)</th><th>Loja cadastrada</th><th>Inicial (un.)</th><th>Final (un.)</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div><p style="font-size:11px;color:var(--cor-texto-secundario);margin-top:6px;">A rede e a loja cadastradas ligam o código do Tenda às degustações (mostradas com o D verde). O vínculo fica guardado para as próximas ações.</p>` : ''}</div>`;
-    const q = id => el.querySelector('#' + id), salvaRe = () => { salvarEstado(); promoAdminCard(el); };
-    const cria = () => { const cur = P.acoes.find(x => x.id === promoSel); if (cur) return cur; const n = { id: 'pa' + Date.now().toString(36), nome: q('pa-nome').value.trim(), ini: q('pa-ini').value, fim: q('pa-fim').value, est: {} }; P.acoes.push(n); promoSel = n.id; return n; };
-    q('pa-sel').onchange = e => { promoSel = e.target.value; promoMsg = ''; promoAdminCard(el); };
-    q('pa-nome').onchange = e => { const x = cria(); x.nome = e.target.value.trim(); salvaRe(); };
-    q('pa-ini').onchange = e => { const x = cria(); x.ini = e.target.value; salvaRe(); };
-    q('pa-fim').onchange = e => { const x = cria(); x.fim = e.target.value; salvaRe(); };
-    const ler = (qual) => {
-      const txt = q('pa-t-' + qual).value; if (!txt.trim()) { promoMsg = 'Cole as linhas do Excel antes de ler.'; promoAdminCard(el); return; }
-      const rows = promoLer(txt, q('pa-un').value === 'fd'); if (!rows.length) { promoMsg = 'Não achei nenhum código de loja (ex.: CT03) nas linhas coladas.'; promoAdminCard(el); return; }
-      const x = cria(); if (!x.nome) x.nome = q('pa-nome').value.trim() || ('Ação ' + promoDataBR(x.ini));
-      rows.forEach(r => { if (!x.est[r.cod]) x.est[r.cod] = { ini: null, fim: null }; x.est[r.cod][qual] = r.q; const m = P.mapa[r.cod] || (P.mapa[r.cod] = { nome: '', rede: '', loja: '' }); if (r.nome && !m.nome) m.nome = r.nome; });
-      promoMsg = rows.length + ' loja(s) lidas no estoque ' + (qual === 'ini' ? 'inicial' : 'final') + (rows.some(r => r.q == null) ? '; ' + rows.filter(r => r.q == null).length + ' sem quantidade (verificando)' : '') + '.'; salvaRe();
-    };
-    q('pa-l-ini').onclick = () => ler('ini'); q('pa-l-fim').onclick = () => ler('fim');
-    const ap = q('pa-apaga'); if (ap) ap.onclick = () => { if (!confirm('Excluir esta ação promocional?')) return; P.acoes = P.acoes.filter(x => x.id !== a.id); promoSel = ''; salvaRe(); };
-    el.querySelectorAll('[data-pm]').forEach(s => s.onchange = () => {
-      const c = s.dataset.pm, m = P.mapa[c] || (P.mapa[c] = { nome: '', rede: '', loja: '' }), k = s.dataset.k;
-      m[k] = s.value; if (k === 'rede') m.loja = ''; salvaRe();
-    });
-    el.querySelectorAll('[data-pe]').forEach(s => s.onchange = () => { a.est[s.dataset.pe][s.dataset.k] = s.value === '' ? null : +s.value; salvaRe(); });
-    el.querySelectorAll('[data-pdel]').forEach(b => b.onclick = () => { delete a.est[b.dataset.pdel]; salvaRe(); });
-  }
   // Auditoria → atalho para a lista de fotos repetidas (que fica na Contestação)
   document.addEventListener('click', e => {
     const a = e.target && e.target.closest ? e.target.closest('#aud-ver-rep') : null;
@@ -7337,7 +7288,6 @@
     if (/Books/i.test(t)) return M.fotos && M.fotos.length ? ['ok', M.fotos.length + ' fotos'] : ['', 'não carregado'];
     if (/WhatsApp/i.test(t)) { let n = 0; try { n = grpBase().arquivos.length; } catch (e) { n = 0; } return n ? ['ok', n + ' arquivo(s)'] : ['', 'não carregado']; }
     if (/Degusta/i.test(t)) { let n = 0, p = 0; try { n = degLista().length; p = degPend.length; } catch (e) { /* ignora */ } return [n || p ? 'ok' : '', n + ' ações salvas' + (p ? ' · ' + p + ' a conferir' : '')]; }
-    if (/A[cç][oõ]es promocionais/i.test(t)) return ['', 'colagem manual (opcional)'];
     if (/Estoques das redes/i.test(t)) { const R = estqRegistro(); return ['', ['Tenda', 'Carrefour'].map(r => { const L = R.filter(x => x.rede === r), u = L[L.length - 1]; return r + ': ' + (u ? 'semana ' + estqSemN(u.W) + ' ' + (u.tipo === 'inicial' ? 'início' : 'final') : 'sem arquivos'); }).join(' · ')]; }
     return ['', ''];
   }
