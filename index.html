@@ -6059,9 +6059,11 @@
     linhas.forEach(l => { l.data = pos.tipo === 'inicial' ? pos.semana : promoSomaDias(pos.semana, 7); });
     const fonteData = 'estoque ' + pos.tipo + ' da semana de ' + promoDataBR(pos.semana) + ' a ' + promoDataBR(promoSomaDias(pos.semana, 6));
     try { promoModo = 'semana'; promoSemSel = pos.tipo === 'inicial' ? pos.semana : pos.semana; } catch (e) { /* ignora */ } // o painel já abre nessa semana
-    if (typeof estqConfTenda === 'function' && !(await estqConfTenda(linhas, file.name))) return { msg: file.name + ': carga cancelada, o estoque existente foi mantido' };
-    let tendMsg = ''; try { if (typeof tendGuardaJR === 'function') tendMsg = await tendGuardaJR(file.name, hit, { cab, cf, cg, emFardos, cq }, linhas[0].data); } catch (e) { tendMsg = ''; }
-    const g = cervGuarda(linhas, file.name), pend = cervPendencias().length;
+    const nomeP = estqNome('Tenda', pos.semana, pos.tipo) + ((file.name.match(/\.[^.]+$/) || [''])[0]); // o arquivo passa a existir no sistema com o nome padrão, antes de qualquer processamento
+    if (typeof estqConfTenda === 'function' && !(await estqConfTenda(linhas, nomeP))) return { msg: file.name + ': carga cancelada, o estoque existente foi mantido' };
+    try { const C0 = cervBase(), sl0 = cervSlot(linhas[0].data), ids0 = new Set(linhas.map(l => (cervLoja(l.loja) || {}).id)); C0.contagens = C0.contagens.filter(c => !(c.resp === 'Relatório JR' && cervSlot(c.data) === sl0 && !ids0.has((cervLoja(c.loja) || {}).id))); } catch (e) { /* ignora */ }
+    let tendMsg = ''; try { if (typeof tendGuardaJR === 'function') tendMsg = await tendGuardaJR(nomeP, hit, { cab, cf, cg, emFardos, cq }, linhas[0].data); } catch (e) { tendMsg = ''; }
+    const g = cervGuarda(linhas, nomeP, file.name), pend = cervPendencias().length;
     const semSku = []; CERV_LOJAS.forEach(d => { const nm = d.nome.replace('Tenda Atacadista – ', ''), a = vistos.has(d.id + 'q269'), b = vistos.has(d.id + 'q350'); if (!a && !b) semSku.push(nm); else { if (!a) semSku.push(nm + ' (269 ml)'); if (!b) semSku.push(nm + ' (350 ml)'); } });
     return { msg: 'Relatório de estoque JR (Tenda): ' + g.lojas + ' loja(s) monitorada(s), ' + fonteData + (outras ? ' (' + outras + ' linha(s) Tarks Beer de outras lojas desconsideradas)' : '')
       + (g.comAnterior ? '. Encerra a semana de ' + promoDataBR(g.slot) + ' a ' + promoDataBR(promoSomaDias(g.slot, 6)) + ' em ' + g.comAnterior + ' loja(s)' : '')
@@ -6070,13 +6072,13 @@
       + (tendMsg ? '. ' + tendMsg : '') + (semSku.length ? '. SEM LINHA no relatório (ficam sem contagem, fora do giro): ' + semSku.join(', ') : '')
       + '' };
   }
-  function cervGuarda(linhas, arquivo) {
+  function cervGuarda(linhas, arquivo, orig) {
     const C = cervBase(); let subst = 0, comAnterior = 0, inicial = 0, slot = '';
     const lojas = new Set(); let ignoradas = 0;
     linhas.forEach(x => {
       const lj = cervLoja(x.loja); if (!lj) { ignoradas++; return; }
       const ch = lj.id, sl = cervSlot(x.data); slot = sl > slot ? sl : slot; lojas.add(ch);
-      const n = { id: 'cv' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), loja: lj.nome, ch, data: x.data, q269: x.q269, q350: x.q350, resp: x.resp, arquivo, em: new Date().toISOString() };
+      const n = { id: 'cv' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), loja: lj.nome, ch, data: x.data, q269: x.q269, q350: x.q350, resp: x.resp, arquivo, orig: orig || '', em: new Date().toISOString() };
       const i = C.contagens.findIndex(c => cervLoja(c.loja) && cervLoja(c.loja).id === ch && cervSlot(c.data) === sl);
       if (i >= 0) { const o = C.contagens[i]; if (n.q269 == null) n.q269 = o.q269; if (n.q350 == null) n.q350 = o.q350; C.contagens[i] = n; subst++; } // mesma loja e mesma semana: a contagem nova substitui a antiga
       else C.contagens.push(n);
@@ -7008,12 +7010,12 @@
     const B = carfBase(), primeira = !B.snaps.length;
     const pos = await cervPergunta(file.name, dArq, nL + ' loja(s) · ' + (dArq ? 'estoque de ' + promoDataBR(dArq) : ''), { titulo: 'Estoque Carrefour (FAZLOG)', primeira, dup: true });
     if (!pos) return { msg: file.name + ': carga cancelada, nada foi gravado' };
-    const W = pos.semana, grava = (tipo, sem) => { B.snaps = B.snaps.filter(x => !(x.tipo === tipo && x.sem === sem)); B.snaps.push({ id: Date.now() + '-' + tipo + sem, arq: file.name, sem, tipo, em: new Date().toISOString(), lojas }); };
+    const W = pos.semana, nomeP = estqNome('Carrefour', W, pos.tipo) + ((file.name.match(/\.[^.]+$/) || [''])[0]), grava = (tipo, sem) => { B.snaps = B.snaps.filter(x => !(x.tipo === tipo && x.sem === sem)); B.snaps.push({ id: Date.now() + '-' + tipo + sem, arq: nomeP, orig: file.name, sem, tipo, em: new Date().toISOString(), lojas }); };
     const exis = (t, sm) => B.snaps.find(x => x.tipo === t && x.sem === sm), W7 = promoSomaDias(W, 7);
     const e1 = exis(pos.tipo, W);
     if (e1 && typeof estqPergunta === 'function' && !(await estqPergunta('Já existe este arquivo', 'Já existe <b>' + estqEsc(estqNome('Carrefour', W, pos.tipo)) + '</b> (arquivo ' + estqEsc(e1.arq) + '). Quer substituir pelo arquivo novo?', 'Substituir', 'Cancelar carga'))) return { msg: file.name + ': carga cancelada, o arquivo existente foi mantido' };
     let faz2 = pos.tipo === 'final' && pos.dup, mantido = false; const e2 = faz2 ? exis('inicial', W7) : null;
-    if (e2 && e2.arq !== file.name && typeof estqPergunta === 'function' && !(await estqPergunta('Já existe o início da próxima semana', 'Este final será duplicado como <b>' + estqEsc(estqNome('Carrefour', W7, 'inicial')) + '</b>, mas já existe esse início (arquivo ' + estqEsc(e2.arq) + '). Quer substituir pelo duplicado deste final?', 'Substituir', 'Manter o atual'))) { faz2 = false; mantido = true; }
+    if (e2 && e2.arq !== nomeP && typeof estqPergunta === 'function' && !(await estqPergunta('Já existe o início da próxima semana', 'Este final será duplicado como <b>' + estqEsc(estqNome('Carrefour', W7, 'inicial')) + '</b>, mas já existe esse início (arquivo ' + estqEsc(e2.arq) + '). Quer substituir pelo duplicado deste final?', 'Substituir', 'Manter o atual'))) { faz2 = false; mantido = true; }
     grava(pos.tipo, W); let extra = '';
     if (faz2) { grava('inicial', W7); }
     extra = ' (' + estqNome('Carrefour', W, pos.tipo) + (faz2 ? ' e, duplicado, ' + estqNome('Carrefour', W7, 'inicial') : '') + (mantido ? '; o início da semana seguinte já existente foi mantido' : '') + ')';
@@ -7224,19 +7226,20 @@
   async function estqConfTenda(linhas, arquivo) {
     const C = cervBase(), hit = {};
     linhas.forEach(x => { const lj = cervLoja(x.loja); if (!lj) return; const sl = cervSlot(x.data);
-      C.contagens.forEach(c => { const l2 = cervLoja(c.loja); if (l2 && l2.id === lj.id && cervSlot(c.data) === sl && (c.arquivo || '') !== arquivo) (hit[sl] = hit[sl] || new Set()).add(c.arquivo || '(sem arquivo)'); }); });
+      C.contagens.forEach(c => { const l2 = cervLoja(c.loja); if (l2 && l2.id === lj.id && cervSlot(c.data) === sl) (hit[sl] = hit[sl] || new Set()).add(c.arquivo || '(sem arquivo)'); }); });
+    try { const dd = linhas[0] && linhas[0].data; if (dd) tendBase().contagens.forEach(c => { if (c.data === dd) { const sl = cervSlot(dd); (hit[sl] = hit[sl] || new Set()).add(c.arq || '(sem arquivo)'); } }); } catch (e) { /* ignora */ }
     const ks = Object.keys(hit).sort(); if (!ks.length) return true;
     const txt = ks.map(sl => `<b>${estqEsc(estqNome('Tenda', sl, 'final'))}</b> e <b>${estqEsc(estqNome('Tenda', promoSomaDias(sl, 7), 'inicial'))}</b> (arquivo ${[...hit[sl]].map(estqEsc).join(', ')})`).join('<br>');
     return estqPergunta('Já existe estoque para este ponto', 'Esta carga substitui:<br>' + txt + '<br>Quer substituir?', 'Substituir', 'Cancelar carga');
   }
   function estqRegistro() {
     const rows = [];
-    try { const S = carfBase().snaps; S.forEach(s => rows.push({ rede: 'Carrefour', W: s.sem, tipo: s.tipo, arq: s.arq, em: s.em, auto: s.tipo === 'inicial' && S.some(x => x.tipo === 'final' && x.sem === promoSomaDias(s.sem, -7) && x.arq === s.arq), rm: 'carf|' + s.id })); } catch (e) { /* ignora */ }
+    try { const S = carfBase().snaps; S.forEach(s => rows.push({ rede: 'Carrefour', W: s.sem, tipo: s.tipo, arq: s.arq, orig: s.orig || '', em: s.em, auto: s.tipo === 'inicial' && S.some(x => x.tipo === 'final' && x.sem === promoSomaDias(s.sem, -7) && x.arq === s.arq), rm: 'carf|' + s.id })); } catch (e) { /* ignora */ }
     try { const C = cervBase(), g = {}, ds = C.contagens.map(c => c.data);
-      C.contagens.forEach(c => { const a = c.arquivo || '(sem arquivo)', sl = cervSlot(c.data), k = a + '|' + sl; if (!g[k]) g[k] = { a, sl, d: c.data, em: c.em }; else if (c.data < g[k].d) g[k].d = c.data; });
+      C.contagens.forEach(c => { const a = c.arquivo || '(sem arquivo)', sl = cervSlot(c.data), k = a + '|' + sl; if (!g[k]) g[k] = { a, sl, d: c.data, em: c.em, o: c.orig || '' }; else if (c.data < g[k].d) g[k].d = c.data; });
       Object.values(g).forEach(k => { const sl = k.sl, tem = ds.some(d => d < k.d);
-        if (tem) rows.push({ rede: 'Tenda', W: sl, tipo: 'final', arq: k.a, em: k.em, auto: false, rm: 'cerv|' + k.a + '|' + sl });
-        rows.push({ rede: 'Tenda', W: promoSomaDias(sl, 7), tipo: 'inicial', arq: k.a, em: k.em, auto: tem, rm: tem ? '' : 'cerv|' + k.a + '|' + sl }); }); } catch (e) { /* ignora */ }
+        if (tem) rows.push({ rede: 'Tenda', W: sl, tipo: 'final', arq: k.a, orig: k.o, em: k.em, auto: false, rm: 'cerv|' + k.a + '|' + sl });
+        rows.push({ rede: 'Tenda', W: promoSomaDias(sl, 7), tipo: 'inicial', arq: k.a, orig: k.o, em: k.em, auto: tem, rm: tem ? '' : 'cerv|' + k.a + '|' + sl }); }); } catch (e) { /* ignora */ }
     return rows.sort((a, b) => a.rede.localeCompare(b.rede) || a.W.localeCompare(b.W) || (a.tipo === b.tipo ? 0 : a.tipo === 'inicial' ? -1 : 1) || a.arq.localeCompare(b.arq));
   }
   function estqRedeStatus(R) {
@@ -7250,7 +7253,7 @@
     const bloco = rede => {
       const L = R.filter(x => x.rede === rede), st = estqRedeStatus(L), k = 'rede:' + rede; let mes = '';
       const linhas = L.map(x => { const m = estqMes(x.W), cab = m !== mes ? `<tr><td colspan="4" style="padding:8px 6px 2px;font-size:11px;font-weight:bold;color:#1F6B43;text-transform:uppercase;">${MESES[+m.slice(5) - 1]}/${m.slice(0, 4)}</td></tr>` : ''; mes = m;
-        return cab + `<tr style="border-top:1px solid #E3EEE8;"><td style="padding:5px 6px;font-weight:bold;">${estqEsc(estqNome(rede, x.W, x.tipo))}${x.auto ? '<div style="font-weight:normal;font-size:11px;color:#8a8a8a;">duplicado automaticamente do final da semana anterior</div>' : ''}</td><td style="padding:5px 6px;color:#666;">${estqEsc(x.arq)}</td><td style="padding:5px 6px;color:#666;white-space:nowrap;">${estqEsc(fmt(x.em))}</td><td style="padding:5px 6px;text-align:right;">${x.rm ? `<button type="button" data-estq-rm="${estqEsc(x.rm)}" style="border:none;background:none;color:#C0392B;cursor:pointer;font-size:12px;">remover</button>` : ''}</td></tr>`; }).join('');
+        return cab + `<tr style="border-top:1px solid #E3EEE8;"><td style="padding:5px 6px;font-weight:bold;">${estqEsc(estqNome(rede, x.W, x.tipo))}${x.auto ? '<div style="font-weight:normal;font-size:11px;color:#8a8a8a;">duplicado automaticamente do final da semana anterior</div>' : ''}</td><td style="padding:5px 6px;color:#666;">${x.orig ? 'original: ' + estqEsc(x.orig) : estqEsc(x.arq)}</td><td style="padding:5px 6px;color:#666;white-space:nowrap;">${estqEsc(fmt(x.em))}</td><td style="padding:5px 6px;text-align:right;">${x.rm ? `<button type="button" data-estq-rm="${estqEsc(x.rm)}" style="border:none;background:none;color:#C0392B;cursor:pointer;font-size:12px;">remover</button>` : ''}</td></tr>`; }).join('');
       return `<details data-estq-rede="${rede}" ${estqAbertos.has(k) ? 'open' : ''} style="margin-top:10px;border:1px solid #DDE7E0;border-radius:8px;padding:8px 12px;"><summary style="cursor:pointer;font-size:13px;text-transform:none;"><b>${rede}</b> <span style="margin-left:8px;color:${st[0] ? '#1F7A4D' : '#777'};">${st[0] ? '✓ ' : ''}${estqEsc(st[1])}</span></summary>${L.length ? `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;text-transform:none;margin-top:6px;"><thead><tr style="font-size:11px;text-transform:uppercase;color:var(--cor-texto-secundario);text-align:left;"><th style="padding:4px 6px;">Nome padrão</th><th style="padding:4px 6px;">Arquivo original</th><th style="padding:4px 6px;">Carregado em</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div><div style="margin-top:8px;"><button type="button" data-estq-limpar="${rede}" style="border:1px solid #C0392B;background:#fff;color:#C0392B;border-radius:4px;padding:3px 10px;font-size:11px;cursor:pointer;">Apagar tudo de ${rede} e recomeçar</button></div>` : '<p style="font-size:12px;color:#777;margin-top:6px;">Nenhum arquivo carregado.</p>'}</details>`;
     };
     el.innerHTML = `<div class="card" style="border-left:4px solid #1F7A4D;"><h2>Estoques das redes (giro)</h2>
