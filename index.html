@@ -7312,6 +7312,16 @@
     let el = document.getElementById('estq-admin');
     if (!el) { el = document.createElement('div'); el.id = 'estq-admin'; const mes = [...tela.children].find(c => /M[ÊE]S E ANO/i.test(c.textContent.slice(0, 120))); if (mes && mes.nextSibling) tela.insertBefore(el, mes.nextSibling); else tela.appendChild(el); }
     estqAdminCard(el); estqEnxuga();
+    if (!document.getElementById('estq-zerar')) {
+      const z = document.createElement('div'); z.id = 'estq-zerar'; z.className = 'card';
+      z.innerHTML = '<h3 style="margin:0 0 6px;font-size:15px;text-transform:uppercase;color:var(--cor-primaria);">Zerar Ações promocionais</h3><p style="font-size:12px;color:var(--cor-texto-secundario);">Apaga tudo o que alimenta a tela Ações promocionais: degustações, estoques Tenda e Carrefour (giro) e colagens manuais. Não mexe em fotos, auditoria, Books nem configurações.</p><button type="button" id="estq-zerar-bt" style="padding:8px 12px;border:1px solid #C0392B;background:#fff;color:#C0392B;border-radius:6px;font-weight:bold;cursor:pointer;">Apagar tudo de Ações promocionais</button>';
+      tela.appendChild(z);
+      z.querySelector('#estq-zerar-bt').onclick = () => {
+        if (!confirm('Apagar TODOS os dados de Ações promocionais (degustações, estoques Tenda e Carrefour)? Não dá para desfazer.')) return;
+        Estado.promo = { acoes: [], mapa: {} }; Estado.degustacoes = []; try { degPend = []; degMsg = ''; degAvisos = []; } catch (e) { /* ignora */ }
+        try { salvarEstado(); } catch (e) { /* ignora */ } renderizarAdmin();
+      };
+    }
     if (!estqObs && window.MutationObserver) { estqObs = new MutationObserver(() => { if (estqT) clearTimeout(estqT); estqT = setTimeout(() => { try { estqEnxuga(); } catch (e) { /* ignora */ } }, 30); }); estqObs.observe(tela, { childList: true, subtree: true }); }
   }
   (function () { const o = window.renderizarAdmin; if (typeof o === 'function') window.renderizarAdmin = function () { const r = o.apply(this, arguments); try { estqMonta(); } catch (e) { /* ignora */ } return r; }; })();
