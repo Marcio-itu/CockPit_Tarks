@@ -7053,7 +7053,7 @@
         a.g += q.g; a.e += q.e; a.i += q.i; T[k.cod].g += q.g; T[k.cod].i += q.i;
         if (q.e > 0) { T[k.cod].e += q.e; T[k.cod].nE++; } else { a.ib += q.i; T[k.cod].ib += q.i; } // base comparável do índice: só onde não houve entrada
       });
-      o.gs = (o.gs || 0) + SKUS.reduce((n, k) => n + l.p[k.cod].g, 0) / (p.nSem || 1); // venda por semana (período de várias semanas conta dividido)
+      const ns = l.nSem || p.nSem || 1; o.nS = Math.max(o.nS || 1, ns); o.gs = (o.gs || 0) + SKUS.reduce((n, k) => n + l.p[k.cod].g, 0) / ns; // venda por semana (período de várias semanas conta dividido)
     }));
     const L = Object.values(lj);
     L.forEach(l => { l.est = 0; l.g = 0; l.ib = 0; SKUS.forEach(k => { const a = l.p[k.cod]; l.est += a.i; l.g += a.g; l.ib += a.ib; }); l.idx = l.ib > 0 ? l.g / l.ib : null; });
@@ -7083,7 +7083,7 @@
       return `<td style="${tdc}${gE}font-weight:bold;color:${txt(k)};${f ? 'background:' + LARC + ';' : ''}">${ff(a.g)}${f && a.ib > 0 ? `<div style="font-weight:normal;font-size:10px;color:#a0764a;text-transform:none;">${carfPct(a.g / a.ib)} do estoque</div>` : ''}</td>`; };
     const SEL = { 'Referência': ['#E6F5EA', '#1F6B43', 'Vende acima da mediana e gira acima da mediana'], 'Pequena e ágil': ['#EDF5D3', '#5A7A12', 'Vende abaixo da mediana, mas gira acima: estoque pequeno que sai bem'], 'Grande e lenta': ['#FFF3C4', '#8A6A00', 'Vende acima da mediana, mas gira abaixo: muito estoque para o ritmo'], 'Parada': ['#FADBD8', '#B03A2E', 'Vende abaixo da mediana e gira abaixo'] };
     const selo = l => { const c = SEL[l.sel]; return c ? ` <span title="${c[2]}" style="font-weight:normal;font-size:9px;padding:1px 6px;border-radius:8px;background:${c[0]};color:${c[1]};text-transform:none;white-space:nowrap;margin-left:2px;">${l.sel}</span>` : ''; };
-    const lin = L.map(l => `<tr><td style="${tdc}text-align:left;font-weight:bold;">${esc(l.nome)}${selo(l)}</td><td style="${tdc}${gE}color:#555;">${ff(l.est)}</td><td style="${tdc}${gE}font-weight:bold;color:${VER};">${ff(l.g)}</td><td style="${tdc}${gE}font-weight:bold;color:${VER};background:#F6FBF8;">${carfPct(l.idx)}</td><td title="estoque inicial ÷ vendido na semana: quantas semanas o estoque duraria nesse ritmo" style="${tdc}${gE}color:#555;">${l.cob == null ? '–' : carfFmt(+l.cob.toFixed(1))}</td>${CARF_SKUS.map(k => cel(l, k)).join('')}</tr>`).join('');
+    const lin = L.map(l => `<tr><td style="${tdc}text-align:left;font-weight:bold;">${esc(l.nome)}${selo(l)}${l.nS > 1 ? `<div style="font-weight:normal;font-size:11px;color:#B9770E;text-transform:none;">período de ${l.nS} semanas</div>` : ''}</td><td style="${tdc}${gE}color:#555;">${ff(l.est)}</td><td style="${tdc}${gE}font-weight:bold;color:${VER};">${ff(l.g)}</td><td style="${tdc}${gE}font-weight:bold;color:${VER};background:#F6FBF8;">${carfPct(l.idx)}</td><td title="estoque inicial ÷ vendido na semana: quantas semanas o estoque duraria nesse ritmo" style="${tdc}${gE}color:#555;">${l.cob == null ? '–' : carfFmt(+l.cob.toFixed(1))}</td>${CARF_SKUS.map(k => cel(l, k)).join('')}</tr>`).join('');
     const estT = V.L.reduce((n, l) => n + l.est, 0), gT = V.L.reduce((n, l) => n + l.g, 0);
     const tabela = ok ? `<div style="margin-top:10px;border:1px solid #DDE7E0;border-radius:8px;overflow:hidden;"><div style="overflow-x:auto;max-height:560px;overflow-y:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead style="position:sticky;top:0;"><tr>${th('nome', 'Loja', 'text-align:left;background:#fff;color:var(--cor-texto-secundario);')}${th('est', 'Estoque inicial (fardos)', 'background:#F1F6F3;color:#555;' + gE)}${th('g', 'Vendido (fardos)', 'background:#E6F5EA;color:' + VER + ';' + gE)}${th('idx', 'Índice de giro', 'background:#CDEBD6;color:' + VER + ';' + gE)}${th('cob', 'Cobertura (semanas)', 'background:#F1F6F3;color:#555;' + gE)}${CARF_SKUS.map((k, i) => th(k.cod, esc(k.nome), 'background:' + cor(k, i) + ';color:' + txt(k) + ';' + gE)).join('')}</tr></thead><tbody>${lin}<tr style="background:#F1F6F3;"><td style="${tdc}text-align:left;font-weight:bold;">TOTAL DAS ${V.nLojas} LOJAS</td><td style="${tdc}${gE}color:#555;">${ff(estT)}</td><td style="${tdc}${gE}font-weight:bold;color:${VER};">${ff(gT)}</td><td style="${tdc}${gE}font-weight:bold;color:${VER};">${carfPct(ibTot > 0 ? gT / ibTot : null)}</td><td style="${tdc}${gE}color:#555;">${V.gsT > 0 && ibTot > 0 ? carfFmt(+(ibTot / V.gsT).toFixed(1)) : '–'}</td>${CARF_SKUS.map(k => `<td style="${tdc}${gE}font-weight:bold;color:${txt(k)};">${ff(V.T[k.cod].g)}</td>`).join('')}</tr></tbody></table></div></div>
       <p style="font-size:11px;color:var(--cor-texto-secundario);margin-top:8px;text-transform:none;">${cfg.nota} Vendido = estoque inicial − estoque final. <b>Índice de giro</b> = vendido ÷ estoque inicial (quanto do estoque saiu); calcula só onde não houve entrada. ↑ = estoque final maior que o inicial (entrada): fica fora do giro desse produto. <b>Cobertura</b> = estoque inicial ÷ vendido: quantas semanas o estoque duraria nesse ritmo (muito baixa = risco de ruptura; muito alta = estoque parado). <b>Perfil</b> (selo ao lado do nome) compara cada loja com a mediana das ${V.L.filter(l => l.idx != null).length} lojas do período: vendido ${carfFmt(+(V.medG / CARF_FARDO).toFixed(1))} fardos e índice ${carfPct(V.medI)}. Clique no título de uma coluna para ordenar.${V.ps.some(p => p.nSoLoja) ? ' ' + V.ps.reduce((n, p) => n + p.nSoLoja, 0) + ' loja(s) fora do cálculo por aparecer em só um dos estoques.' : ''}</p>` : '';
@@ -7157,19 +7157,22 @@
     return 'Giro Tenda (todas as lojas): ' + nL + ' filial(is) lida(s)';
   }
   function tendPeriodosBrutos() {
-    const C = tendBase().contagens.slice().sort((a, b) => a.data.localeCompare(b.data)), out = [];
-    for (let i = 1; i < C.length; i++) {
-      const A = C[i - 1], B = C[i], slot = cervSlot(B.data), sA = cervSlot(A.data), lojas = {}; let nSoLoja = 0;
-      const nSem = Math.max(1, Math.round((new Date(slot + 'T12:00:00') - new Date(sA + 'T12:00:00')) / (7 * 864e5)));
-      Object.keys(A.lojas).forEach(cod => {
-        if (!B.lojas[cod]) { nSoLoja++; return; }
-        const o = lojas[cod] = { sig: cod, nome: tendNome(cod), rede: '', p: {} };
-        TEND_SKUS.forEach(k => { const qa = A.lojas[cod].q[k.cod], qf = B.lojas[cod].q[k.cod]; if (qa == null || qf == null) { o.p[k.cod] = { g: 0, e: 0, i: 0, f: 0 }; return; } /* sem linha em uma das contagens = não medido, não é estoque 0 */ const a = qa, f = qf; o.p[k.cod] = f > a ? { g: 0, e: f - a, i: a, f } : { g: a - f, e: 0, i: a, f }; });
-      });
-      Object.keys(B.lojas).forEach(cod => { if (!A.lojas[cod]) nSoLoja++; });
-      out.push({ W: slot, slot, nSem, lojas, nSoLoja, dA: A.data, dB: B.data });
-    }
-    return out;
+    // Cada loja pareia as suas próprias contagens consecutivas: relatório parcial (só algumas filiais) não esconde as demais lojas.
+    const C = tendBase().contagens.slice().sort((a, b) => a.data.localeCompare(b.data)), por = {}, mapa = {};
+    C.forEach(c => Object.keys(c.lojas).forEach(cod => (por[cod] = por[cod] || []).push({ data: c.data, q: c.lojas[cod].q })));
+    let nSoLoja = 0;
+    Object.keys(por).forEach(cod => {
+      const l = por[cod]; if (l.length < 2) { nSoLoja++; return; }
+      for (let i = 1; i < l.length; i++) {
+        const A = l[i - 1], B = l[i], slot = cervSlot(B.data), sA = cervSlot(A.data);
+        const nSem = Math.max(1, Math.round((new Date(slot + 'T12:00:00') - new Date(sA + 'T12:00:00')) / (7 * 864e5)));
+        const P = mapa[slot] = mapa[slot] || { W: slot, slot, nSem: 1, lojas: {}, nSoLoja: 0, dA: A.data, dB: B.data };
+        P.nSem = Math.max(P.nSem, nSem); if (A.data < P.dA) P.dA = A.data; if (B.data > P.dB) P.dB = B.data;
+        const o = P.lojas[cod] = { sig: cod, nome: tendNome(cod), rede: '', nSem, p: {} };
+        TEND_SKUS.forEach(k => { const qa = A.q[k.cod], qf = B.q[k.cod]; if (qa == null || qf == null) { o.p[k.cod] = { g: 0, e: 0, i: 0, f: 0 }; return; } /* sem linha em uma das contagens = não medido, não é estoque 0 */ o.p[k.cod] = qf > qa ? { g: 0, e: qf - qa, i: qa, f: qf } : { g: qa - qf, e: 0, i: qa, f: qf }; });
+      }
+    });
+    return Object.values(mapa).map(p => Object.assign(p, { nSoLoja }));
   }
   // Períodos finais: contagens JR de todas as lojas + Tarks Beer das 5 lojas vindo do histórico/giro semanal já existente (não se perde nada e não conta duas vezes).
   function tendPeriodos() {
@@ -7178,7 +7181,7 @@
     cp.forEach(c => {
       const cod = TEND_5[c.ch]; if (!cod) return;
       let p = por[c.slot]; if (!p) { p = por[c.slot] = { W: c.slot, slot: c.slot, nSem: c.nSem, lojas: {}, nSoLoja: 0, dA: c.dA, dB: c.dB, hist: true }; base.push(p); }
-      let o = p.lojas[cod]; if (!o) o = p.lojas[cod] = { sig: cod, nome: tendNome(cod), rede: '', p: {} };
+      let o = p.lojas[cod]; if (!o) o = p.lojas[cod] = { sig: cod, nome: tendNome(cod), rede: '', p: {} }; o.nSem = c.nSem;
       TEND_SKUS.forEach(k => { if (!o.p[k.cod]) o.p[k.cod] = { g: 0, e: 0, i: 0, f: 0 }; });
       [['269', '1000159'], ['350', '1000121']].forEach(([k, m]) => { const q = c.prod[k]; o.p[m] = q && q.st === 'ok' && q.v != null ? { g: q.v * CARF_FARDO, e: 0, i: q.ini * CARF_FARDO, f: q.fim * CARF_FARDO } : q && q.st === 'pend' && q.ini != null && q.fim != null ? { g: 0, e: (q.fim - q.ini) * CARF_FARDO, i: q.ini * CARF_FARDO, f: q.fim * CARF_FARDO } : { g: 0, e: 0, i: 0, f: 0 }; });
     });
