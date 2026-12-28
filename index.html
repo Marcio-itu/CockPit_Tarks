@@ -5773,7 +5773,7 @@
     if (promoModo === 'semana') { const man = promoBase().acoes.find(a => a.id === promoSemSel); if (man) L = L.concat(promoLinhasCod(man)); }
     const b = promoNorm(promoBusca); if (b) L = L.filter(l => promoNorm(l.nome + ' ' + (l.redeNome || '') + ' ' + (l.lojaSis || '')).includes(b));
     L.sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR', { numeric: true }));
-    return { L, evo, rot, per, semanas, mes, parcial: L.filter(l => l.st === 'ok' && (l.nver || l.nconf)).length, semRede: L.filter(l => !l.rede).length, vazio: !todos.length && !promoBase().acoes.length && !(typeof cervTem === 'function' && cervTem()) && !(typeof carfBase === 'function' && carfBase().snaps.length) && !(typeof tendBase === 'function' && tendBase().contagens.length) };
+    return { L, evo, rot, per, semanas, mes, parcial: L.filter(l => l.st === 'ok' && (l.nver || l.nconf)).length, semRede: L.filter(l => !l.rede).length, vazio: !todos.length && !promoBase().acoes.length && !(typeof cervTem === 'function' && cervTem()) && !(typeof carfBase === 'function' && carfBase().snaps.length) && !(typeof atacBase === 'function' && atacBase().snaps.length) && !(typeof tendBase === 'function' && tendBase().contagens.length) };
   }
 
   // Controles de período compartilhados pelas duas áreas (ações promocionais e detalhe das degustações)
@@ -5887,7 +5887,7 @@
       <p style="font-size:12px;color:var(--cor-texto-secundario);margin-top:8px;text-transform:none;">Período: <strong>${esc(V.per)}</strong>${promoBusca ? ' · filtro: <strong>' + esc(promoBusca) + '</strong>' : ''}. Vendido = estoque inicial − final, fechado por semana. Fardo = 12 unidades.</p>${V.evo && L1m.length ? `<p style="font-size:12px;color:#1F6F4A;margin-top:4px;text-transform:none;">↗ Mesma campanha da semana anterior em <strong>${V.evo.n} loja(s)</strong> (estoque inicial repetido): acumulado de <strong>${V.evo.acum} fardos</strong>, sendo ${V.evo.antes} até a semana anterior e <strong>${V.evo.nesta} nesta semana</strong>.</p>` : ''}
       ${L1m.length ? `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">${cx('Estoque inicial', promoPF(T.ini) || '0', 'fardos · ' + (T.n - T.nAus) + ' loja(s)', '#2980B9')}${cx('Estoque final', promoPF(T.fim) || '0', 'fardos', '#8E44AD')}${cx('Vendido', promoPF(T.v) || '0', 'fardos no período', '#1E7B4A')}</div>` : ''}
       ${avisos ? `<p style="font-size:12px;color:#B9770E;margin-top:8px;text-transform:none;">${esc(avisos)}.</p>` : ''}</div>
-      ${typeof tendHTML === 'function' ? tendHTML() : ''}${typeof carfHTML === 'function' ? carfHTML() : ''}${L1m.length || (!nMon && !(typeof cervPeriodos === 'function' && cervPeriodos().length) && !(typeof carfBase === 'function' && carfBase().snaps.length) && !(typeof tendBase === 'function' && tendBase().contagens.length)) ? `<div class="card"><h2>Giro Tarks Beer · ${esc(cervPerRot().toUpperCase())}</h2>${L1m.length ? '' : '<p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;">Nenhuma loja com estoque inicial e final neste período.</p>'}<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#F8F9FA;font-size:11px;text-transform:uppercase;"><th style="${th}text-align:left;">Loja</th><th style="${th}text-align:center;" title="Verde = houve degustação nesta loja. Clique para ver.">Lojas com degustação</th><th style="${th}">Estoque inicial (fardos)</th><th style="${th}">Estoque final (fardos)</th><th style="${th}">Vendido (fardos)</th><th style="${th}" title="Soma do vendido de todas as lojas da mesma rede">Vendido na rede (fardos)</th></tr></thead><tbody>${lin}<tr style="background:#F8F9FA;font-weight:bold;"><td style="${td}text-align:left;">Total (lojas confirmadas)</td><td style="${td}"></td><td style="${td}">${promoPF(TQ.ini)}</td><td style="${td}">${promoPF(TQ.fim)}</td><td style="${td}font-size:16px;">${promoPF(TQ.v)}</td><td style="${td}"></td></tr></tbody></table></div></div>` : ''}${bloco2}`;
+      ${typeof tendHTML === 'function' ? tendHTML() : ''}${typeof carfHTML === 'function' ? carfHTML() : ''}${typeof atacHTML === 'function' ? atacHTML() : ''}${L1m.length || (!nMon && !(typeof cervPeriodos === 'function' && cervPeriodos().length) && !(typeof carfBase === 'function' && carfBase().snaps.length) && !(typeof atacBase === 'function' && atacBase().snaps.length) && !(typeof tendBase === 'function' && tendBase().contagens.length)) ? `<div class="card"><h2>Giro Tarks Beer · ${esc(cervPerRot().toUpperCase())}</h2>${L1m.length ? '' : '<p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;">Nenhuma loja com estoque inicial e final neste período.</p>'}<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#F8F9FA;font-size:11px;text-transform:uppercase;"><th style="${th}text-align:left;">Loja</th><th style="${th}text-align:center;" title="Verde = houve degustação nesta loja. Clique para ver.">Lojas com degustação</th><th style="${th}">Estoque inicial (fardos)</th><th style="${th}">Estoque final (fardos)</th><th style="${th}">Vendido (fardos)</th><th style="${th}" title="Soma do vendido de todas as lojas da mesma rede">Vendido na rede (fardos)</th></tr></thead><tbody>${lin}<tr style="background:#F8F9FA;font-weight:bold;"><td style="${td}text-align:left;">Total (lojas confirmadas)</td><td style="${td}"></td><td style="${td}">${promoPF(TQ.ini)}</td><td style="${td}">${promoPF(TQ.fim)}</td><td style="${td}font-size:16px;">${promoPF(TQ.v)}</td><td style="${td}"></td></tr></tbody></table></div></div>` : ''}${bloco2}`;
   }
   // Moldura da aba: ações promocionais em cima; o painel antigo de degustações vai para um bloco recolhido.
   function renderizarDegustacoes() {
@@ -6981,7 +6981,7 @@
   const CARF_FARDO = 6;
   const CARF_SKUS = [{ cod: '4019768', nome: 'Tubaína 2 L', fam: 'tub2' }, { cod: '5949548', nome: 'Tubaína Zero 2 L', fam: 'zero2' }, { cod: '4019806', nome: 'Guaraná 2 L', fam: 'gua2' }, { cod: '5946751', nome: 'Frutarks 1,5 L', fam: 'frut' }];
   // Catálogo único dos quadrados: todas as redes mostram os mesmos produtos, na mesma posição; o que a rede não trabalha fica cinza.
-  const GIRO_CATALOGO = [{ fam: 'tub2', nome: 'Tubaína 2 L' }, { fam: 'zero2', nome: 'Tubaína Zero 2 L' }, { fam: 'gua2', nome: 'Guaraná 2 L' }, { fam: 'maca2', nome: 'Tubaína Maçã 2 L' }, { fam: 'tub200', nome: 'Tubaína 200 ml' }, { fam: 'zero200', nome: 'Tubaína Zero 200 ml' }, { fam: 'tb269', nome: 'Tarks Beer 269 ml' }, { fam: 'tb350', nome: 'Tarks Beer 350 ml' }, { fam: 'frut', nome: 'Frutarks 1,5 L' }];
+  const GIRO_CATALOGO = [{ fam: 'tub2', nome: 'Tubaína 2 L' }, { fam: 'zero2', nome: 'Tubaína Zero 2 L' }, { fam: 'gua2', nome: 'Guaraná 2 L' }, { fam: 'maca2', nome: 'Tubaína Maçã 2 L' }, { fam: 'tub200', nome: 'Tubaína 200 ml' }, { fam: 'zero200', nome: 'Tubaína Zero 200 ml' }, { fam: 'tub550', nome: 'Tubaína 550 ml' }, { fam: 'tubl350', nome: 'Tubaína lata 350 ml' }, { fam: 'tb269', nome: 'Tarks Beer 269 ml' }, { fam: 'tb350', nome: 'Tarks Beer 350 ml' }, { fam: 'frut', nome: 'Frutarks 1,5 L' }];
   const carfBase = () => { const P = promoBase(); if (!P.carf || !Array.isArray(P.carf.snaps)) P.carf = { snaps: [] }; return P.carf; };
   const carfFmt = n => n == null ? '-' : Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ',');
   const carfIso = v => { if (v instanceof Date && !isNaN(v)) return v.toISOString().slice(0, 10); const m = String(v || '').match(/^(\d{2})[-\/](\d{2})[-\/](\d{4})/); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
@@ -7027,18 +7027,20 @@
   }
 
   // Giro de uma semana W: precisa do estoque inicial e do final da semana. Loja que só aparece em um dos dois fica de fora.
-  function carfPeriodo(W) {
-    const S = carfBase().snaps, pick = t => S.filter(x => x.tipo === t && x.sem === W).sort((a, b) => a.em.localeCompare(b.em)).pop();
+  // Um relatório que não traz a linha de um produto não mede esse produto: fica fora do giro (zero explícito é venda; ausência não é).
+  function giroPeriodoSnaps(S0, SKUS, W) {
+    const pick = t => S0.filter(x => x.tipo === t && x.sem === W).sort((a, b) => a.em.localeCompare(b.em)).pop();
     const I = pick('inicial'), F = pick('final'); if (!I || !F) return null;
     const lojas = {}; let nSoLoja = 0;
     Object.keys(I.lojas).forEach(sig => {
       if (!F.lojas[sig]) { nSoLoja++; return; }
       const o = lojas[sig] = { sig, nome: I.lojas[sig].n, rede: I.lojas[sig].r, p: {} };
-      CARF_SKUS.forEach(k => { const i = I.lojas[sig].q[k.cod] || 0, f = F.lojas[sig].q[k.cod] || 0; o.p[k.cod] = f > i ? { g: 0, e: f - i, i, f } : { g: i - f, e: 0, i, f }; });
+      SKUS.forEach(k => { const i = I.lojas[sig].q[k.cod], f = F.lojas[sig].q[k.cod]; if (i == null || f == null) { o.p[k.cod] = { g: 0, e: 0, i: 0, f: 0 }; return; } o.p[k.cod] = f > i ? { g: 0, e: f - i, i, f } : { g: i - f, e: 0, i, f }; });
     });
     Object.keys(F.lojas).forEach(sig => { if (!I.lojas[sig]) nSoLoja++; });
     return { W, lojas, nSoLoja, dI: I.arq, dF: F.arq };
   }
+  const carfPeriodo = W => giroPeriodoSnaps(carfBase().snaps, CARF_SKUS, W);
   const carfSemanas = () => [...new Set(carfBase().snaps.map(x => x.sem))].sort();
   const carfNaVisao = W => (typeof noPerHist === 'function') ? noPerHist({ slot: W }) : true;
   function carfVisao() { promoAjusta(); return giroVisao(carfSemanas().filter(carfNaVisao).map(carfPeriodo).filter(Boolean), CARF_SKUS); }
@@ -7099,7 +7101,7 @@
     d.addEventListener('toggle', () => { cfg.aberto = d.open; });
     d.querySelectorAll('[data-' + cfg.id + '-ord]').forEach(h => h.onclick = () => { const col = h.dataset[cfg.id + 'Ord']; cfg.ord = cfg.ord.c === col ? { c: col, d: -cfg.ord.d } : { c: col, d: col === 'nome' ? 1 : -1 }; cfg.aberto = true; renderizarDegustacoes(); });
   }
-  const CARF_CFG = { id: 'carf', titulo: 'Giro Carrefour', skus: CARF_SKUS, destaque: '5946751', tileMin: 90, fonte: 'clamp(20px,2.1vw,28px)', corUnica: true, ord: { c: 'g', d: -1 }, aberto: false, nota: 'Fardo de ' + CARF_FARDO + ' un.',
+  const CARF_CFG = { id: 'carf', titulo: 'Giro Carrefour', skus: CARF_SKUS, destaque: '5946751', tileMin: 78, fonte: 'clamp(16px,1.55vw,22px)', corUnica: true, ord: { c: 'g', d: -1 }, aberto: false, nota: 'Fardo de ' + CARF_FARDO + ' un.',
     temDados: () => carfBase().snaps.length > 0, visao: () => carfVisao(),
     aviso: () => { const B = carfBase(), tem = t => B.snaps.some(x => x.sem === promoSemSel && x.tipo === t); return promoModo === 'semana' && B.snaps.some(x => x.sem === promoSemSel) ? 'Estoque ' + (tem('inicial') ? 'inicial' : 'final') + ' desta semana carregado. O giro aparece assim que o estoque ' + (tem('inicial') ? 'final' : 'inicial') + ' dela for carregado.' : 'Esta semana ainda não tem giro do Carrefour calculado.'; } };
   const carfHTML = () => giroRedeHTML(CARF_CFG), carfLigar = c => giroRedeLigar(CARF_CFG, c);
@@ -7191,7 +7193,7 @@
     return base.sort((a, b) => a.slot.localeCompare(b.slot));
   }
   function tendVisao() { promoAjusta(); return giroVisao(tendPeriodos().filter(p => carfNaVisao(p.slot)), TEND_SKUS); }
-  const TEND_CFG = { id: 'tend', titulo: 'Giro Tenda', skus: TEND_SKUS, destaque: null, traco: true, tileMin: 90, fonte: 'clamp(20px,2.1vw,28px)', corUnica: true, ord: { c: 'g', d: -1 }, aberto: false, nota: 'Fardo de 6 un (2 L) ou 12 un (200 ml e cervejas).',
+  const TEND_CFG = { id: 'tend', titulo: 'Giro Tenda', skus: TEND_SKUS, destaque: null, traco: true, tileMin: 78, fonte: 'clamp(16px,1.55vw,22px)', corUnica: true, ord: { c: 'g', d: -1 }, aberto: false, nota: 'Fardo de 6 un (2 L) ou 12 un (200 ml e cervejas).',
     temDados: () => tendPeriodos().length > 0 || tendBase().contagens.length > 0, visao: () => tendVisao(),
     aviso: () => promoModo === 'semana' && tendBase().contagens.some(c => cervSlot(c.data) === promoSemSel || promoSomaDias(cervSlot(c.data), 7) === promoSemSel) ? 'Estoque desta semana carregado. O giro aparece assim que o estoque do fim da semana for carregado.' : 'Esta semana ainda não tem giro do Tenda calculado.' };
   const tendHTML = () => giroRedeHTML(TEND_CFG);
@@ -7211,6 +7213,77 @@
   })();
 </script>
 <!-- ═══ FIM SUBBLOCO 21 ═══ -->
+<!-- ═══ SUBBLOCO 22 — GIRO ATACADÃO, a partir do "Relatório Envio estoque Fornecedor" ═══ -->
+<script>
+  // O relatório já vem em fardos (Qtd Emb1); a lata 350 ml vem em pacote de 6 latas e conta como 1 fardo. Interno: fardos × CARF_FARDO.
+  const ATAC_SKUS = [{ cod: '1556', nome: 'Tubaína 2 L', fam: 'tub2' }, { cod: '15909', nome: 'Tubaína Zero 2 L', fam: 'zero2' }, { cod: '1557', nome: 'Tubaína 200 ml', fam: 'tub200' }, { cod: '15952', nome: 'Tubaína Zero 200 ml', fam: 'zero200' }, { cod: '15908', nome: 'Tubaína 550 ml', fam: 'tub550' }, { cod: '11220', nome: 'Tubaína lata 350 ml', fam: 'tubl350' }];
+  const atacBase = () => { const P = promoBase(); if (!P.atac || !Array.isArray(P.atac.snaps)) P.atac = { snaps: [] }; return P.atac; };
+  const atacSemanas = () => [...new Set(atacBase().snaps.map(x => x.sem))].sort();
+  const atacPeriodo = W => giroPeriodoSnaps(atacBase().snaps, ATAC_SKUS, W);
+  function atacVisao() { promoAjusta(); return giroVisao(atacSemanas().filter(carfNaVisao).map(atacPeriodo).filter(Boolean), ATAC_SKUS); }
+
+  async function atacTentaArquivo(file) {
+    if (typeof XLSX === 'undefined') return null;
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+    let hit = null;
+    for (const n of wb.SheetNames) {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '' });
+      const hi = rows.findIndex(r => r.some(c => promoNorm(c) === 'FILIALVIRTUAL') && r.some(c => promoNorm(c) === 'QTDEMB1IESTOQUE') && r.some(c => /^ITEMPRODUTO/.test(promoNorm(c))));
+      if (hi >= 0) { hit = { rows, hi }; break; }
+    }
+    if (!hit) return null;
+    const cab = hit.rows[hit.hi].map(promoNorm), ix = rx => cab.findIndex(c => rx.test(c));
+    const cf = ix(/^FILIALVIRTUAL$/), cl = ix(/^LOJAS$/), ci = ix(/^ITEMPRODUTO/), ce = ix(/^QTDEMB1IESTOQUE$/), cg = ix(/^REGIAO/);
+    const lojas = {}; let outros = 0;
+    hit.rows.slice(hit.hi + 1).forEach(r => {
+      const sig = String(r[cf] === undefined ? '' : r[cf]).trim(); if (!sig) return;
+      const cod = String(r[ci] || '').trim(), sku = ATAC_SKUS.find(k => k.cod === cod); if (!sku) { outros++; return; }
+      const nome = String(r[cl] || sig).replace(/\s+/g, ' ').trim(), L = lojas[sig] = lojas[sig] || { n: nome, r: String(cg >= 0 ? r[cg] || '' : '').trim().toUpperCase(), q: {} };
+      const v = typeof r[ce] === 'number' ? r[ce] : promoNum(r[ce]); L.q[cod] = (L.q[cod] || 0) + (v == null || isNaN(v) || v < 0 ? 0 : v) * CARF_FARDO; // estoque negativo no relatório conta como zero
+    });
+    const nL = Object.keys(lojas).length; if (!nL) return { msg: file.name + ': reconheci o estoque do Atacadão, mas nenhuma linha tem os produtos monitorados' };
+    // O relatório não traz a data: usa a do nome (ex.: "22.12"); sem isso, um dia antes da gravação do arquivo (o relatório vem sempre com o dia anterior).
+    const lm = new Date(file.lastModified || Date.now()), iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    let dArq = iso(new Date(lm.getTime() - 864e5)); const mn = file.name.match(/(\d{2})[._-](\d{2})(?!\d)/);
+    if (mn && +mn[1] >= 1 && +mn[1] <= 31 && +mn[2] >= 1 && +mn[2] <= 12) { let y = lm.getFullYear(); let t = y + '-' + mn[2] + '-' + mn[1]; if (t > iso(new Date(lm.getTime() + 864e5))) t = (y - 1) + '-' + mn[2] + '-' + mn[1]; dArq = t; }
+    const B = atacBase(), primeira = !B.snaps.length;
+    const pos = await cervPergunta(file.name, dArq, nL + ' loja(s) · estoque de ' + promoDataBR(dArq), { titulo: 'Estoque Atacadão', primeira, dup: true });
+    if (!pos) return { msg: file.name + ': carga cancelada, nada foi gravado' };
+    const W = pos.semana, nomeP = estqNome('Atacadão', W, pos.tipo) + ((file.name.match(/\.[^.]+$/) || [''])[0]), grava = (tipo, sem) => { B.snaps = B.snaps.filter(x => !(x.tipo === tipo && x.sem === sem)); B.snaps.push({ id: Date.now() + '-' + tipo + sem, arq: nomeP, orig: file.name, sem, tipo, em: new Date().toISOString(), lojas }); };
+    const exis = (t, sm) => B.snaps.find(x => x.tipo === t && x.sem === sm), W7 = promoSomaDias(W, 7);
+    const e1 = exis(pos.tipo, W);
+    if (e1 && typeof estqPergunta === 'function' && !(await estqPergunta('Já existe este arquivo', 'Já existe <b>' + estqEsc(estqNome('Atacadão', W, pos.tipo)) + '</b> (arquivo ' + estqEsc(e1.arq) + '). Quer substituir pelo arquivo novo?', 'Substituir', 'Cancelar carga'))) return { msg: file.name + ': carga cancelada, o arquivo existente foi mantido' };
+    let faz2 = pos.tipo === 'final' && pos.dup, mantido = false; const e2 = faz2 ? exis('inicial', W7) : null;
+    if (e2 && e2.arq !== nomeP && typeof estqPergunta === 'function' && !(await estqPergunta('Já existe o início da próxima semana', 'Este final será duplicado como <b>' + estqEsc(estqNome('Atacadão', W7, 'inicial')) + '</b>, mas já existe esse início (arquivo ' + estqEsc(e2.arq) + '). Quer substituir pelo duplicado deste final?', 'Substituir', 'Manter o atual'))) { faz2 = false; mantido = true; }
+    grava(pos.tipo, W);
+    if (faz2) grava('inicial', W7);
+    const extra = ' (' + estqNome('Atacadão', W, pos.tipo) + (faz2 ? ' e, duplicado, ' + estqNome('Atacadão', W7, 'inicial') : '') + (mantido ? '; o início da semana seguinte já existente foi mantido' : '') + ')';
+    try { promoModo = 'semana'; promoSemSel = W; } catch (e) { /* ignora */ }
+    try { salvarEstado(); } catch (e) { /* ignora */ }
+    const per = atacPeriodo(W);
+    return { msg: 'Estoque Atacadão: ' + nL + ' loja(s), ' + pos.tipo + ' da semana de ' + promoDataBR(W) + ' a ' + promoDataBR(promoSomaDias(W, 6)) + extra + (outros ? ' (' + outros + ' linha(s) de outros produtos desconsideradas)' : '')
+      + (per ? '. Giro da semana calculado: ' + per.nSoLoja + ' loja(s) fora do cálculo por falta de linha em um dos estoques' : '. Falta o estoque ' + (pos.tipo === 'inicial' ? 'final' : 'inicial') + ' dessa semana para calcular o giro') };
+  }
+
+  const ATAC_CFG = { id: 'atac', titulo: 'Giro Atacadão', skus: ATAC_SKUS, destaque: '', tileMin: 78, fonte: 'clamp(16px,1.55vw,22px)', corUnica: true, ord: { c: 'g', d: -1 }, aberto: false, nota: 'Quantidades em fardos (lata 350 ml: pacote de 6).',
+    temDados: () => atacBase().snaps.length > 0, visao: () => atacVisao(),
+    aviso: () => { const B = atacBase(), tem = t => B.snaps.some(x => x.sem === promoSemSel && x.tipo === t); return promoModo === 'semana' && B.snaps.some(x => x.sem === promoSemSel) ? 'Estoque ' + (tem('inicial') ? 'inicial' : 'final') + ' desta semana carregado. O giro aparece assim que o estoque ' + (tem('inicial') ? 'final' : 'inicial') + ' dela for carregado.' : 'Esta semana ainda não tem giro do Atacadão calculado.'; } };
+  const atacHTML = () => giroRedeHTML(ATAC_CFG), atacLigar = c => giroRedeLigar(ATAC_CFG, c);
+  (function () {
+    const oT = window.cervTentaArquivo; if (typeof oT === 'function') window.cervTentaArquivo = async function (f) { let r = null; try { r = await atacTentaArquivo(f); } catch (e) { r = null; } return r || oT.apply(this, arguments); };
+    const oL = window.cervLigar; if (typeof oL === 'function') window.cervLigar = function (c) { oL.apply(this, arguments); try { atacLigar(c); } catch (e) { /* ignora */ } };
+    const oS = window.cervSlots; if (typeof oS === 'function') window.cervSlots = function () { return [...new Set(oS.apply(this, arguments).concat(atacSemanas()))].sort(); };
+    const oX = window.cervXLSX; window.cervXLSX = function (wb) {
+      if (typeof oX === 'function') oX.apply(this, arguments);
+      try { const V = atacVisao(); if (!V.ps.length) return; const f = n => +(n / CARF_FARDO).toFixed(1), L = V.L.slice().sort((a, b) => b.g - a.g || a.nome.localeCompare(b.nome));
+        const rows = [['Giro Atacadão · ' + promoPerTxt()], ['Quantidades em fardos (lata 350 ml: pacote de 6). Índice de giro = vendido ÷ estoque inicial (só onde não houve entrada); ↑ = estoque subiu (entrada), fora do giro.'], [], ['Loja', 'Região', 'Estoque inicial (fardos)', 'Vendido (fardos)', 'Índice de giro'].concat(ATAC_SKUS.map(k => k.nome)).concat(['Cobertura (semanas)', 'Perfil'])].concat(L.map(l => [l.nome, l.rede, f(l.est), f(l.g), l.idx == null ? '' : +l.idx.toFixed(3)].concat(ATAC_SKUS.map(k => l.p[k.cod].e > 0 ? '↑ +' + f(l.p[k.cod].e) : f(l.p[k.cod].g))))).concat([['TOTAL', '', f(V.L.reduce((n, l) => n + l.est, 0)), f(V.L.reduce((n, l) => n + l.g, 0)), (() => { const ib = V.L.reduce((n, l) => n + (l.ib || 0), 0); return ib > 0 ? +(V.L.reduce((n, l) => n + (l.idx == null ? 0 : l.g), 0) / ib).toFixed(3) : ''; })()].concat(ATAC_SKUS.map(k => f(V.T[k.cod].g)))]);
+        rows.forEach((r, i) => { if (i >= 4 && i < 4 + L.length) { const l = L[i - 4]; r.push(l.cob == null ? '' : +l.cob.toFixed(1), l.sel || ''); } });
+        const ws = XLSX.utils.aoa_to_sheet(rows); for (let r = 4; r < rows.length; r++) { const c = ws[XLSX.utils.encode_cell({ r, c: 4 })]; if (c && typeof c.v === 'number') c.z = '0.0%'; }
+        XLSX.utils.book_append_sheet(wb, ws, 'Atacadão'); } catch (e) { /* ignora */ }
+    };
+  })();
+</script>
+<!-- ═══ FIM SUBBLOCO 22 ═══ -->
 <!-- ═══ SUBBLOCO 20 — ARQUIVOS DE ESTOQUE DAS REDES: registro único na Admin, nomes padrão, aviso de substituição, seções fechadas ═══ -->
 <script>
   const estqAbertos = new Set(['Estoques das redes (giro)']);
@@ -7219,7 +7292,7 @@
   function estqSemN(W) { let r = ''; try { r = String(promoSemRot(W, false)); } catch (e) { r = ''; } const m = r.match(/(\d+)/); return m ? m[1] : '?'; }
   function estqMes(W) { try { return promoSemMes(W); } catch (e) { return String(W).slice(0, 7); } }
   // Nome padrão: 2026_Trade_Giro_Carrefour_Semana 3_Inicio
-  function estqNome(rede, W, tipo) { return estqMes(W).slice(0, 4) + '_Trade_Giro_' + rede + '_Semana ' + estqSemN(W) + '_' + (tipo === 'inicial' ? 'Inicio' : 'Final'); }
+  function estqNome(rede, W, tipo) { return estqMes(W).slice(0, 4) + '_Trade_Giro_' + String(rede).normalize('NFD').replace(/[\u0300-\u036f]/g, '') + '_Semana ' + estqSemN(W) + '_' + (tipo === 'inicial' ? 'Inicio' : 'Final'); }
   function estqPergunta(titulo, texto, sim, nao) {
     return new Promise(res => {
       const bg = document.createElement('div'); bg.id = 'estq-conf'; bg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;';
@@ -7241,6 +7314,7 @@
   function estqRegistro() {
     const rows = [];
     try { const S = carfBase().snaps; S.forEach(s => rows.push({ rede: 'Carrefour', W: s.sem, tipo: s.tipo, arq: s.arq, orig: s.orig || '', em: s.em, auto: s.tipo === 'inicial' && S.some(x => x.tipo === 'final' && x.sem === promoSomaDias(s.sem, -7) && x.arq === s.arq), rm: 'carf|' + s.id })); } catch (e) { /* ignora */ }
+    try { const S = atacBase().snaps; S.forEach(s => rows.push({ rede: 'Atacadão', W: s.sem, tipo: s.tipo, arq: s.arq, orig: s.orig || '', em: s.em, auto: s.tipo === 'inicial' && S.some(x => x.tipo === 'final' && x.sem === promoSomaDias(s.sem, -7) && x.arq === s.arq), rm: 'atac|' + s.id })); } catch (e) { /* ignora */ }
     try { const C = cervBase(), g = {}, ds = C.contagens.map(c => c.data);
       C.contagens.forEach(c => { const a = c.arquivo || '(sem arquivo)', sl = cervSlot(c.data), k = a + '|' + sl; if (!g[k]) g[k] = { a, sl, d: c.data, em: c.em, o: c.orig || '' }; else if (c.data < g[k].d) g[k].d = c.data; });
       Object.values(g).forEach(k => { const sl = k.sl, tem = ds.some(d => d < k.d);
@@ -7266,7 +7340,7 @@
       <p style="font-size:12px;color:var(--cor-texto-secundario);text-transform:none;margin-bottom:10px;">Anexe o arquivo de estoque de qualquer rede: o sistema reconhece a rede pelo formato, pergunta se é início ou final e a semana, e guarda com nome padrão. O <b>final</b> de uma semana vale também como <b>início</b> da seguinte (duplicado automaticamente); se esse início já existir, o sistema pergunta se você quer substituir.</p>
       <label style="display:inline-block;padding:10px 16px;border-radius:6px;background:var(--cor-primaria);color:var(--cor-destaque);font-weight:bold;cursor:pointer;">📎 Anexar estoque das redes<input id="estq-arq" type="file" multiple accept=".xlsx,.xls,.xlsm" style="display:none;"></label>
       ${estqMsg.length ? `<div id="estq-msg" style="margin-top:8px;font-size:13px;text-transform:none;">${estqMsg.map(m => `<div style="margin:3px 0;">${estqEsc(m)}</div>`).join('')}</div>` : ''}
-      ${bloco('Tenda')}${bloco('Carrefour')}</div>`;
+      ${bloco('Tenda')}${bloco('Carrefour')}${bloco('Atacadão')}</div>`;
     const inp = el.querySelector('#estq-arq');
     inp.onchange = async () => {
       const fs = [...inp.files]; if (!fs.length) return; const notas = [], nao = [];
@@ -7274,7 +7348,7 @@
         let r = null; if (/\.(xlsx|xlsm|xls)$/i.test(f.name)) { try { r = await cervTentaArquivo(f); } catch (e) { r = null; } }
         if (r) notas.push(r.msg); else nao.push(f.name);
       }
-      estqMsg = notas.concat(nao.length ? ['Não reconhecido como estoque de rede: ' + nao.join(', ') + '. Hoje o sistema lê o estoque do Tenda (planilha da Pacto e relatório JR) e do Carrefour (FAZLOG). Se for relatório de degustação, anexe no card Degustações. Se for estoque de outra rede, envie a planilha para criarmos o leitor dela.'] : []);
+      estqMsg = notas.concat(nao.length ? ['Não reconhecido como estoque de rede: ' + nao.join(', ') + '. Hoje o sistema lê o estoque do Tenda (planilha da Pacto e relatório JR), do Carrefour (FAZLOG) e do Atacadão (Relatório Envio estoque Fornecedor). Se for relatório de degustação, anexe no card Degustações. Se for estoque de outra rede, envie a planilha para criarmos o leitor dela.'] : []);
       try { avisoCarregada(notas.length ? 'Planilha carregada' : 'Nada foi carregado', (notas.concat(nao.length ? ['Não reconhecido: ' + nao.join(', ')] : [])).join(' · ').slice(0, 240), !!nao.length); } catch (e) { /* ignora */ }
       inp.value = ''; renderizarAdmin();
     };
@@ -7283,11 +7357,12 @@
     el.querySelectorAll('[data-estq-rm]').forEach(b => b.onclick = () => {
       const p = b.dataset.estqRm.split('|');
       if (p[0] === 'carf') { const B = carfBase(), s = B.snaps.find(x => String(x.id) === p.slice(1).join('|')); if (!s || !confirm('Remover "' + estqNome('Carrefour', s.sem, s.tipo) + '"?')) return; B.snaps = B.snaps.filter(x => x !== s); sv(); }
+      else if (p[0] === 'atac') { const B = atacBase(), s = B.snaps.find(x => String(x.id) === p.slice(1).join('|')); if (!s || !confirm('Remover "' + estqNome('Atacadão', s.sem, s.tipo) + '"?')) return; B.snaps = B.snaps.filter(x => x !== s); sv(); }
       else { const C = cervBase(), a = p[1], sl = p[2]; if (!confirm('Remover as contagens do arquivo "' + a + '" (final da semana ' + estqSemN(sl) + ' e início da seguinte, que são o mesmo arquivo)?')) return; C.contagens = C.contagens.filter(c => !((c.arquivo || '(sem arquivo)') === a && cervSlot(c.data) === sl)); try { const T = tendBase(); T.contagens = T.contagens.filter(c => !(c.arq === a && cervSlot(c.data) === sl)); } catch (e) { /* ignora */ } sv(); }
     });
     el.querySelectorAll('[data-estq-limpar]').forEach(b => b.onclick = () => {
       const r = b.dataset.estqLimpar; if (!confirm('Apagar TODOS os estoques de ' + r + '? Depois é só carregar os arquivos de novo.')) return;
-      if (r === 'Carrefour') carfBase().snaps = []; else { const C = cervBase(); C.contagens = []; C.entradas = {}; try { tendBase().contagens = []; } catch (e) { /* ignora */ } } sv();
+      if (r === 'Carrefour') carfBase().snaps = []; else if (r === 'Atacadão') atacBase().snaps = []; else { const C = cervBase(); C.contagens = []; C.entradas = {}; try { tendBase().contagens = []; } catch (e) { /* ignora */ } } sv();
     });
   }
   function estqStatusDe(t) {
@@ -7297,7 +7372,7 @@
     if (/Books/i.test(t)) return M.fotos && M.fotos.length ? ['ok', M.fotos.length + ' fotos'] : ['', 'não carregado'];
     if (/WhatsApp/i.test(t)) { let n = 0; try { n = grpBase().arquivos.length; } catch (e) { n = 0; } return n ? ['ok', n + ' arquivo(s)'] : ['', 'não carregado']; }
     if (/Degusta/i.test(t)) { let n = 0, p = 0; try { n = degLista().length; p = degPend.length; } catch (e) { /* ignora */ } return [n || p ? 'ok' : '', n + ' ações salvas' + (p ? ' · ' + p + ' a conferir' : '')]; }
-    if (/Estoques das redes/i.test(t)) { const R = estqRegistro(); return ['', ['Tenda', 'Carrefour'].map(r => { const L = R.filter(x => x.rede === r), u = L[L.length - 1]; return r + ': ' + (u ? 'semana ' + estqSemN(u.W) + ' ' + (u.tipo === 'inicial' ? 'início' : 'final') : 'sem arquivos'); }).join(' · ')]; }
+    if (/Estoques das redes/i.test(t)) { const R = estqRegistro(); return ['', ['Tenda', 'Carrefour', 'Atacadão'].map(r => { const L = R.filter(x => x.rede === r), u = L[L.length - 1]; return r + ': ' + (u ? 'semana ' + estqSemN(u.W) + ' ' + (u.tipo === 'inicial' ? 'início' : 'final') : 'sem arquivos'); }).join(' · ')]; }
     return ['', ''];
   }
   // Cada card da Admin vira uma seção fechada com linha de status (abre só quando você clica). Os campos continuam os mesmos, só ficam dentro da seção.
