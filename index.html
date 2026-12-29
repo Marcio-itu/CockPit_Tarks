@@ -5530,7 +5530,7 @@
     const g = grpBase(), fmt = iso => iso ? new Date(iso).toLocaleDateString('pt-BR') : '';
     const arqs = g.arquivos.slice().sort((a, b) => (b.importadoEm || '').localeCompare(a.importadoEm || ''));
     el.innerHTML = `<div class="card"><h2>Visitas via WhatsApp</h2>
-      <p style="font-size:12px;color:var(--cor-texto-secundario);line-height:1.5;margin-bottom:10px;">Anexe a planilha mensal de visitas da Pacto (Excel, uma aba por rede). Célula com a palavra <strong>GRUPO</strong> = visita a confirmar no WhatsApp, que passa a ser somada às visitas dos Books no Dashboard e na Sistemática. Qualquer outra marca = visita comprovada no Book (já contada pelas fotos). Anexar de novo o mesmo mês substitui a versão anterior. Depois, confira as lojas na aba <strong>Associação</strong>.</p>
+      <p style="font-size:12px;color:var(--cor-texto-secundario);line-height:1.5;margin-bottom:10px;">Anexe a planilha mensal de visitas da Pacto (Excel: uma aba por rede, ou uma aba única com a coluna Mercado). Este campo é só para essa planilha em Excel; os PDFs dos Books vão no campo dos Books. Célula com a palavra <strong>GRUPO</strong> = visita a confirmar no WhatsApp, que passa a ser somada às visitas dos Books no Dashboard e na Sistemática. Qualquer outra marca = visita comprovada no Book (já contada pelas fotos). Anexar de novo o mesmo mês substitui a versão anterior. Depois, confira as lojas na aba <strong>Associação</strong>.</p>
       <label style="display:inline-block;padding:10px 16px;border-radius:6px;background:var(--cor-primaria);color:var(--cor-destaque);font-weight:bold;cursor:pointer;">📎 Anexar planilha de visitas (Excel)<input id="grp-arq" type="file" accept=".xlsx,.xls" style="display:none;"></label>
       <div id="grp-msg" style="margin-top:8px;font-size:13px;font-weight:bold;">${esc(grpMsg)}</div>
       ${arqs.length ? `<div style="overflow-x:auto;margin-top:10px;"><table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr style="background:#F8F9FA;font-size:11px;text-transform:uppercase;"><th style="text-align:left;padding:5px;">Arquivo</th><th>Meses</th><th>Datas</th><th>WhatsApp</th><th>Mob2con (outras marcas)</th><th>Anexado em</th><th></th></tr></thead><tbody>${arqs.map((a, i) => `<tr style="border-top:1px solid #ECEFF1;text-align:center;"><td style="text-align:left;padding:5px;">${esc(a.nome)}</td><td>${esc((a.meses || []).map(m => rotuloMes(m)).join(', '))}</td><td>${grpBR(a.ini).slice(0, 5)} a ${grpBR(a.fim).slice(0, 5)}</td><td><b>${a.nGrupo}</b></td><td>${a.nSistema}</td><td>${fmt(a.importadoEm)}</td><td><button type="button" data-grp-rem="${i}" style="border:none;background:none;color:#C0392B;cursor:pointer;">remover</button></td></tr>`).join('')}</tbody></table></div>` : ''}
@@ -5553,7 +5553,7 @@
   }
 
   // ── Aba Associação: liga a loja da planilha (Grupo) à loja dos Books ──
-  let grpAssocRede = '';
+  let grpAssocRede = '', grpAsMsg = '';
   function renderizarAssociacao() {
     const c = document.getElementById('tela-associacao'); if (!c) return;
     const mes = Estado.config.mesAtivo, g = grpBase();
@@ -5581,11 +5581,12 @@
       </div>
       <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#F8F9FA;font-size:11px;text-transform:uppercase;"><th style="text-align:left;padding:5px;">Loja na planilha (WhatsApp)</th><th>Dias WhatsApp</th><th style="text-align:left;">Associar à loja do Mob2con</th><th style="text-align:left;">Par atual</th><th>Dias em comum</th></tr></thead><tbody>${rows}</tbody></table></div>
       <button type="button" id="as-aceitar" style="margin-top:10px;padding:8px 12px;border-radius:6px;border:1px solid var(--cor-primaria);background:#fff;color:var(--cor-primaria);font-weight:bold;cursor:pointer;">Confirmar como manuais os pares automáticos desta rede</button>
+      ${grpAsMsg ? `<span style="margin-left:10px;font-size:13px;font-weight:bold;color:var(--cor-primaria);">${esc(grpAsMsg)}</span>` : ''}
       <p style="font-size:12px;color:var(--cor-texto-secundario);margin-top:10px;">Lojas dos Books desta rede sem par na planilha: ${booksR.filter(b => !usados.has(b.key)).length} de ${booksR.length}.${booksR.length ? '' : ' (Esta rede ainda não tem Book importado no mês.)'}</p>
     </div>`;
-    c.querySelector('#as-rede').onchange = e => { grpAssocRede = e.target.value; renderizarAssociacao(); };
-    c.querySelectorAll('[data-grp-as]').forEach(s => s.onchange = () => { const k = sel.k + '|' + s.dataset.grpAs; if (s.value) g.assoc[k] = s.value; else delete g.assoc[k]; if (typeof salvarEstado === 'function') salvarEstado(); renderizarAssociacao(); });
-    c.querySelector('#as-aceitar').onclick = () => { gl.forEach(([l]) => { const p = grpPar(sel.k, l, bl); if (p.origem === 'auto') g.assoc[sel.k + '|' + l] = p.key; }); if (typeof salvarEstado === 'function') salvarEstado(); renderizarAssociacao(); };
+    c.querySelector('#as-rede').onchange = e => { grpAssocRede = e.target.value; grpAsMsg = ''; renderizarAssociacao(); };
+    c.querySelectorAll('[data-grp-as]').forEach(s => s.onchange = () => { const k = sel.k + '|' + s.dataset.grpAs; if (s.value) g.assoc[k] = s.value; else delete g.assoc[k]; grpAsMsg = ''; if (typeof salvarEstado === 'function') salvarEstado(); renderizarAssociacao(); });
+    c.querySelector('#as-aceitar').onclick = () => { let n = 0, man = 0, sem = 0; gl.forEach(([l]) => { const p = grpPar(sel.k, l, bl); if (p.origem === 'auto') { g.assoc[sel.k + '|' + l] = p.key; n++; } else if (p.key) man++; else sem++; }); if (typeof salvarEstado === 'function') salvarEstado(); grpAsMsg = n ? n + ' par(es) automático(s) confirmado(s) como manual.' : 'Nada a confirmar: não há pares automáticos nesta rede (' + man + ' já manual(is)' + (sem ? ', ' + sem + ' loja(s) sem par' : '') + ').'; renderizarAssociacao(); };
   }
 </script>
 <!-- ═══ FIM SUBBLOCO 15 ═══ -->
