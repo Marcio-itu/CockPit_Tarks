@@ -118,7 +118,7 @@
   <button class="ativo" data-tela="dashboard">Dashboard</button>
   <button data-tela="auditoria">Auditoria</button>
   <button data-tela="promotores">Promotores</button>
-  <button data-tela="soltas">Livres</button>
+  <button data-tela="alertas">Alertas</button>
   <button data-tela="contestacao">Contestação</button>
   <button data-tela="sistematica">Sistemática</button>
   <button data-tela="degustacoes">Ações promocionais</button>
@@ -139,7 +139,7 @@
   <div id="tela-admin" class="tela"><div class="card"><h2>Admin</h2><p>Importação de arquivos e processamento. (Em construção)</p></div></div>
   <div id="tela-auditoria" class="tela"><div class="card"><h2>Auditoria</h2><p>Drill-down por rede, loja e visita. (Em construção)</p></div></div>
   <div id="tela-promotores" class="tela"></div>
-  <div id="tela-soltas" class="tela"></div>
+  <div id="tela-alertas" class="tela"></div>
   <div id="tela-contestacao" class="tela"></div>
   <div id="tela-sistematica" class="tela"></div>
   <div id="tela-degustacoes" class="tela"></div>
@@ -449,7 +449,7 @@
         ['Dashboard', 'Painel geral do mês: velocímetros por rede e total, valores cobrado, auditado e desconto.'],
         ['Auditoria', 'Detalhe por rede, loja e visita, com a evidência de cada uma (arquivo, página, hora). Questões em aberto, fidelidade ao plano, lojas com excesso, lista das visitas sem comprovação e alertas de volume por promotor/dia.'],
         ['Promotores', 'Ranking de execuções por promotor, lido das legendas das fotos. Toque numa linha para ver dia a dia.'],
-        ['Livres', 'Visitas vistas nos Books. Como nenhuma planilha amarra as visitas durante o mês, todas são livres até chegar o Fechamento da Pacto.'],
+        ['Alertas', 'Compara as visitas feitas na semana com a cota de cada loja (coluna Qtd de Visitas da planilha da Pacto). Atrasada = abaixo do ritmo, ainda dá tempo; Crítica = os dias restantes não bastam. Clique na loja para abrir a Sistemática. Domingo e feriado não contam.'],
         ['Revisão', 'Fila de fotos que precisam de decisão humana. Cada decisão fica registrada.'],
         ['Relatório', 'Visão consolidada para impressão e exportação.'],
         ['Admin', 'Importação dos arquivos, processamento e publicação (somente operador).'],
@@ -2851,46 +2851,6 @@
       baixarCSV(nomeArquivoTrade(Estado.config.mesAtivo, 'Promotores', 'csv'), csv);
     });
   }
-  let filtroSoltas = 'todas';
-  function renderizarSoltasAntigo() {
-    const container = document.getElementById('tela-soltas');
-    const aud = dadosPromotores();
-    if (!aud) { container.innerHTML = htmlSemDadosPromotores('Execuções Livres'); return; }
-    const todas = [];
-    aud.promotores.forEach(p => p.lista.forEach(x => { if (x.solta) todas.push(Object.assign({ prom: p.nome }, x)); }));
-    const totalExec = aud.promotores.reduce((a, p) => a + p.exec, 0);
-    const motivos = [...new Set(todas.map(x => x.motivo))];
-    const cont = m => todas.filter(x => x.motivo === m).length;
-    if (filtroSoltas !== 'todas' && !motivos.includes(filtroSoltas)) filtroSoltas = 'todas';
-    const lista = todas.filter(x => filtroSoltas === 'todas' || x.motivo === filtroSoltas)
-      .sort((a, b) => a.motivo.localeCompare(b.motivo) || a.d.localeCompare(b.d) || a.prom.localeCompare(b.prom));
-    const linhas = lista.map(x => `<tr style="border-top:1px solid #EEE;vertical-align:top;">
-        <td style="padding:7px 5px;white-space:nowrap;">${esc(formatarDataBR(x.d).slice(0, 5))}<div style="font-size:10px;color:var(--cor-texto-secundario);">${esc(x.hora)}</div></td>
-        <td style="padding:7px 5px;font-weight:bold;">${esc(x.prom)}</td>
-        <td style="padding:7px 5px;">${esc(x.rede)} › ${esc(x.loja)}<div style="font-size:10px;color:var(--cor-texto-secundario);">${x.n} ${x.n === 1 ? 'foto' : 'fotos'} · ${origemExec(aud, x)}</div></td>
-        <td style="padding:7px 5px;font-size:11px;color:#C0392B;">${esc(x.motivo)}</td></tr>`).join('');
-    container.innerHTML = `
-      <div class="card" style="border-left-color:#E67E22;">
-        <h2>Execuções Livres</h2>
-        <p style="font-size:12px;margin-bottom:10px;">Execuções que aparecem nas <strong>fotos</strong> (promotor + dia + loja) mas <strong>não têm par</strong> nas planilhas: não existem no Relatório de Tempo, ou estão numa rede que não consta no Fechamento. Cada uma vale uma execução, mesmo com várias fotos.</p>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
-          <div style="flex:1;min-width:100px;padding:10px 6px;background:#F8F9FA;border-radius:6px;text-align:center;border-top:3px solid #7F8C8D;"><div style="font-size:11px;color:var(--cor-texto-secundario);text-transform:uppercase;">Execuções Realizadas</div><div style="font-family:var(--fonte-titulo);font-size:24px;font-weight:900;color:#7F8C8D;">${totalExec}</div></div>
-          <div style="flex:1;min-width:100px;padding:10px 6px;background:#F8F9FA;border-radius:6px;text-align:center;border-top:3px solid #27AE60;"><div style="font-size:11px;color:var(--cor-texto-secundario);text-transform:uppercase;">Execuções Planejadas</div><div style="font-family:var(--fonte-titulo);font-size:24px;font-weight:900;color:#27AE60;">${totalExec - todas.length}</div></div>
-          <div style="flex:1;min-width:100px;padding:10px 6px;background:#F8F9FA;border-radius:6px;text-align:center;border-top:3px solid #E67E22;"><div style="font-size:11px;color:var(--cor-texto-secundario);text-transform:uppercase;">Execuções Livres</div><div style="font-family:var(--fonte-titulo);font-size:24px;font-weight:900;color:#E67E22;">${todas.length}</div></div>
-        </div>
-        <select id="filtro-soltas" style="width:100%;padding:10px;border:1px solid #CCC;border-radius:6px;font-size:13px;margin-bottom:10px;">
-          <option value="todas">Todas (${todas.length})</option>${motivos.map(m => `<option value="${esc(m)}" ${m === filtroSoltas ? 'selected' : ''}>${esc(m)} (${cont(m)})</option>`).join('')}</select>
-        ${lista.length ? `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr style="background:#F8F9FA;"><th style="padding:6px 5px;text-align:left;">Dia</th><th style="padding:6px 5px;text-align:left;">Promotor</th><th style="padding:6px 5px;text-align:left;">Rede › loja (etiqueta)</th><th style="padding:6px 5px;text-align:left;">Por quê</th></tr></thead><tbody>${linhas}</tbody></table></div>`
-          : '<p style="font-size:13px;color:#27AE60;">Nenhuma execução livre. Todas são planejadas (têm par nas planilhas).</p>'}
-        <button id="btn-csv-soltas" style="width:100%;margin-top:14px;padding:12px;background:var(--cor-primaria);color:white;border:none;border-radius:8px;font-weight:bold;cursor:pointer;">Baixar CSV das Execuções Livres</button>
-      </div>`;
-    document.getElementById('filtro-soltas').addEventListener('change', (e) => { filtroSoltas = e.target.value; renderizarSoltas(); });
-    document.getElementById('btn-csv-soltas').addEventListener('click', () => {
-      let csv = 'Data;Hora;Promotor;Rede;Loja (etiqueta);Fotos;Arquivo;Página;Por quê\n';
-      todas.sort((a, b) => a.d.localeCompare(b.d) || a.prom.localeCompare(b.prom)).forEach(x => { csv += [formatarDataBR(x.d), x.hora, x.prom, x.rede, x.loja, x.n, nomeArquivoCurto((aud.arquivosBook || [])[x.ar]), x.pg, x.motivo].join(';') + '\n'; });
-      baixarCSV(nomeArquivoTrade(Estado.config.mesAtivo, 'Execucoes Livres', 'csv'), csv);
-    });
-  }
 
   function renderizarDashboardAntigo() {
     const container = document.getElementById('tela-dashboard');
@@ -3623,13 +3583,13 @@
         
         document.querySelectorAll('nav button[data-tela]').forEach(b => b.classList.remove('ativo'));
         document.querySelectorAll('.tela').forEach(t => t.classList.remove('ativa'));
-        if (nomeTela !== 'admin' && nomeTela !== 'config' && nomeTela !== 'revisao' && nomeTela !== 'contestacao' && nomeTela !== 'sistematica' && nomeTela !== 'degustacoes' && nomeTela !== 'associacao') atualizarBarraPeriodo(); else { const bp = document.getElementById('barra-periodo'); bp.dataset.disp = ''; document.getElementById('zona-mes').classList.remove('tem-per', 'aberta'); }
+        if (nomeTela !== 'admin' && nomeTela !== 'config' && nomeTela !== 'revisao' && nomeTela !== 'contestacao' && nomeTela !== 'sistematica' && nomeTela !== 'degustacoes' && nomeTela !== 'associacao' && nomeTela !== 'alertas') atualizarBarraPeriodo(); else { const bp = document.getElementById('barra-periodo'); bp.dataset.disp = ''; document.getElementById('zona-mes').classList.remove('tem-per', 'aberta'); }
         
         botao.classList.add('ativo');
         const telaAlvo = document.getElementById(`tela-${nomeTela}`);
         if (telaAlvo) telaAlvo.classList.add('ativa');
 
-        if (nomeTela === 'dashboard' || nomeTela === 'auditoria' || nomeTela === 'relatorio' || nomeTela === 'promotores' || nomeTela === 'soltas') atualizarAuditoriaSeNecessario();
+        if (nomeTela === 'dashboard' || nomeTela === 'auditoria' || nomeTela === 'relatorio' || nomeTela === 'promotores' ) atualizarAuditoriaSeNecessario();
         if (nomeTela === 'config') renderizarConfig();
         if (nomeTela === 'admin') renderizarAdmin();
         if (nomeTela === 'dashboard') renderizarDashboard();
@@ -3637,7 +3597,7 @@
         if (nomeTela === 'revisao') renderizarRevisao();
         if (nomeTela === 'relatorio') renderizarRelatorio();
         if (nomeTela === 'promotores') renderizarPromotores();
-        if (nomeTela === 'soltas') renderizarSoltas();
+        if (nomeTela === 'alertas') renderizarAlertas();
         if (nomeTela === 'contestacao') { renderizarContestacao(); montarContFech(); }
         if (nomeTela === 'sistematica') renderizarSistematica();
         if (nomeTela === 'degustacoes') renderizarDegustacoes();
@@ -4330,55 +4290,6 @@
     }
   }
 
-  // Aba Livres: enquanto não há planilha que amarre as visitas (só o Fechamento, no fim do mês), TODAS as visitas dos Books são livres.
-  let filtroLivresProm = '', filtroLivresRede = '';
-  function renderizarSoltasBooks() {
-    const container = document.getElementById('tela-soltas');
-    const mes = Estado.config.mesAtivo, m = Estado.meses[mes];
-    if (!m || !(m.fotos || []).length) { container.innerHTML = `<div class="card"><h2>Visitas Livres</h2><p>Nenhum Book importado para ${esc(rotuloMes(mes))}.</p><p style="margin-top:12px;font-size:13px;">Vá em <strong>Admin</strong> e importe os Books (PDF).</p></div>`; return; }
-    const M = metricasBooks(mes);
-    const todas = M.execs.slice();
-    const proms = Array.from(new Set(todas.map(x => x.prom))).sort((a, b) => a.localeCompare(b)), redes = Array.from(new Set(todas.map(x => x.rede))).sort((a, b) => a.localeCompare(b));
-    if (filtroLivresProm && !proms.includes(filtroLivresProm)) filtroLivresProm = '';
-    if (filtroLivresRede && !redes.includes(filtroLivresRede)) filtroLivresRede = '';
-    const lista = todas.filter(x => (!filtroLivresProm || x.prom === filtroLivresProm) && (!filtroLivresRede || x.rede === filtroLivresRede))
-      .sort((a, b) => b.d.localeCompare(a.d) || (b.hora || '').localeCompare(a.hora || '') || a.prom.localeCompare(b.prom));
-    const LIM = 500;
-    const caixa = (rot, val, cor, sub) => `<div style="flex:1;min-width:100px;padding:10px 6px;background:#F8F9FA;border-radius:6px;text-align:center;border-top:3px solid ${cor};"><div style="font-size:11px;color:var(--cor-texto-secundario);text-transform:uppercase;">${rot}</div><div style="font-family:var(--fonte-titulo);font-size:24px;font-weight:900;color:${cor};">${val}</div><div style="font-size:10px;color:var(--cor-texto-secundario);">${sub || '&nbsp;'}</div></div>`;
-    const linhas = lista.slice(0, LIM).map(x => `<tr style="border-top:1px solid #EEE;vertical-align:top;">
-        <td style="padding:7px 5px;white-space:nowrap;">${esc(brDia(x.d).slice(0, 5))}<div style="font-size:10px;color:var(--cor-texto-secundario);">${esc(x.hora)}</div></td>
-        <td style="padding:7px 5px;font-weight:bold;">${esc(x.prom)}</td>
-        <td style="padding:7px 5px;">${esc(x.rede)} › ${esc(x.loja)}</td>
-        <td style="padding:7px 5px;text-align:center;">${nfD(x.n)}</td></tr>`).join('');
-    const opt = (arr, sel) => arr.map(v => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(v)}</option>`).join('');
-    container.innerHTML = `
-      <div class="card" style="border-left-color:#E67E22;">
-        <h2>Visitas Livres</h2>
-        <p style="font-size:12px;margin-bottom:10px;line-height:1.5;">Os Books chegam durante o mês <strong>sem amarração</strong>: nenhuma planilha diz onde cada visita aconteceu. Por isso <strong>todas as visitas são livres</strong> até chegar o Fechamento da Pacto, que vai "prender" cada uma. Uma visita = uma loja, num dia, por um promotor (1 ou várias fotos).</p>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
-          ${caixa('Visitas Livres', nfD(M.nExec), '#E67E22', 'todas as dos Books')}${caixa('Presas', '0', '#27AE60', 'aguardando o Fechamento')}${caixa('Fotos', nfD(M.nFotos), '#7F8C8D', 'nelas')}
-        </div>
-        ${M.vis ? `<p style="font-size:12px;color:#B9770E;margin-bottom:8px;">📅 Período: <strong>${brDia(M.vis.inicio)} a ${brDia(M.vis.fim)}</strong></p>` : ''}
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-          <select id="filtro-livres-prom" style="flex:1;min-width:180px;padding:10px;border:1px solid #CCC;border-radius:6px;font-size:13px;"><option value="">Todos os promotores (${nfD(proms.length)})</option>${opt(proms, filtroLivresProm)}</select>
-          <select id="filtro-livres-rede" style="flex:1;min-width:180px;padding:10px;border:1px solid #CCC;border-radius:6px;font-size:13px;"><option value="">Todas as redes (${nfD(redes.length)})</option>${opt(redes, filtroLivresRede)}</select>
-        </div>
-        <p style="font-size:12px;margin-bottom:6px;">Mostrando <strong>${nfD(lista.length)}</strong> visitas${lista.length > LIM ? ` (as ${LIM} mais recentes; o CSV traz todas)` : ''}.</p>
-        ${lista.length ? `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr style="background:#F8F9FA;"><th style="padding:6px 5px;text-align:left;">Dia</th><th style="padding:6px 5px;text-align:left;">Promotor</th><th style="padding:6px 5px;text-align:left;">Rede › loja</th><th style="padding:6px 5px;">Fotos</th></tr></thead><tbody>${linhas}</tbody></table></div>` : '<p style="font-size:13px;">Nenhuma visita com esse filtro.</p>'}
-        <button id="btn-csv-soltas" style="width:100%;margin-top:14px;padding:12px;background:var(--cor-primaria);color:white;border:none;border-radius:8px;font-weight:bold;cursor:pointer;">Baixar CSV das Visitas Livres</button>
-      </div>`;
-    document.getElementById('filtro-livres-prom').addEventListener('change', e => { filtroLivresProm = e.target.value; renderizarSoltasBooks(); });
-    document.getElementById('filtro-livres-rede').addEventListener('change', e => { filtroLivresRede = e.target.value; renderizarSoltasBooks(); });
-    document.getElementById('btn-csv-soltas').addEventListener('click', () => {
-      let csv = 'Data;Hora;Promotor;Rede;Loja;Fotos;Arquivo;Página\n';
-      lista.slice().sort((a, b) => a.d.localeCompare(b.d) || a.prom.localeCompare(b.prom)).forEach(x => { csv += [x.d.split('-').reverse().join('/'), x.hora, x.prom, x.rede, x.loja, x.n, nomeArquivoCurto(x.ar), x.pg].join(';') + '\n'; });
-      baixarCSV(nomeArquivoTrade(mes, 'Visitas Livres', 'csv'), csv);
-    });
-  }
-  function renderizarSoltas() {
-    if (Modo === 'publicado') return renderizarSoltasAntigo();
-    renderizarSoltasBooks();
-  }
 
   function renderizarDashboard() {
     const mm = Estado.meses[Estado.config.mesAtivo];
@@ -5364,7 +5275,7 @@
   // Lê o Excel: devolve as visitas de Grupo, a meta por rede e a contagem das demais marcas (Books).
   async function grpLerArquivo(file) {
     const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
-    const out = { visitas: [], sistema: 0, metas: {}, abas: [], ignoradas: [] }, vistos = new Set();
+    const out = { visitas: [], sistema: 0, metas: {}, abas: [], ignoradas: [], plano: [], planoAte: '' }, vistos = new Set(), cntD = {};
     wb.SheetNames.forEach(n => {
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, cellDates: true, defval: '' });
       let hi = -1; for (let i = 0; i < Math.min(rows.length, 6); i++) if ((rows[i] || []).filter(v => v instanceof Date).length >= 7) { hi = i; break; }
@@ -5374,6 +5285,8 @@
       const cl0 = achar(/nome\s*da\s*loja/i), cl = cl0 < 0 ? 0 : cl0;
       const dcols = []; (rows[hi] || []).forEach((v, j) => { if (v instanceof Date) dcols.push([j, grpIso(v)]); });
       const cp = achar(/promotor/i); // coluna "Promotores" da planilha (quem a Pacto escalou)
+      const cf = achar(/^qtd.*visita|^frequ/i); // frequência contratada por semana ("3 Visitas", "Diária"...)
+      const fq = v => { const t = String(v == null ? '' : v).trim(); if (!t) return null; if (/di[aá]ria/i.test(t)) return 6; const n = parseInt(t.replace(/\D/g, ''), 10); return n >= 1 && n <= 7 ? n : null; };
       const cmk = achar(/^(mercado|rede)$/i); // planilha única: a rede vem da coluna "Mercado" (em vez de uma aba por rede)
       const rn0 = n.replace(/\s+/g, ' ').trim(), st = {};
       let cm = -1; for (const ri of [hi, hi + 1]) { (rows[ri] || []).forEach((v, j) => { if (cm < 0 && /^meta$/i.test(String(v).trim())) cm = j; }); }
@@ -5383,16 +5296,21 @@
         const rk = grpChaveAba(rn), a = st[rn] || (st[rn] = { rk, g: 0, s: 0, meta: 0, temMeta: false });
         const prom = cp >= 0 ? String(l[cp] == null ? '' : l[cp]).replace(/\s+/g, ' ').trim() : '';
         if (cm >= 0 && typeof l[cm] === 'number') { a.meta += l[cm]; a.temMeta = true; }
+        const f = cf >= 0 ? fq(l[cf]) : null, pl = f ? { r: rk, rn, l: loja, p: prom, f, m: {} } : null;
         dcols.forEach(([j, d]) => {
           const v = l[j]; if (v === '' || v == null || !String(v).trim()) return;
           const cls = grpClasse(v), k = rk + '|' + loja + '|' + d;
+          if (pl) { pl.m[d] = cls === 'grupo' ? 'G' : 'S'; cntD[d] = (cntD[d] || 0) + 1; }
           if (cls === 'sistema') { out.sistema++; a.s++; return; }
           if (vistos.has(k)) return; vistos.add(k);
           out.visitas.push(prom ? { r: rk, rn, l: loja, d, p: prom } : { r: rk, rn, l: loja, d }); a.g++;
         });
+        if (pl) out.plano.push(pl);
       });
       Object.keys(st).forEach(rn => { const a = st[rn]; if (a.temMeta) out.metas[a.rk] = (out.metas[a.rk] || 0) + a.meta; out.abas.push({ rn, g: a.g, s: a.s }); });
     });
+    // último dia COMPLETO da planilha: um dia com poucas marcas (extração feita de manhã) não pode virar "falta de visita"
+    { const ds = Object.keys(cntD).sort(), vs = Object.values(cntD).filter(n => n >= 20).sort((a, b) => a - b), med = vs.length ? vs[Math.floor(vs.length / 2)] : 0; for (let i = ds.length - 1; i >= 0; i--) if (cntD[ds[i]] >= Math.max(1, med * 0.3)) { out.planoAte = ds[i]; break; } }
     return out;
   }
 
@@ -5405,6 +5323,7 @@
     const mMeta = Object.keys(cont).sort((a, b) => cont[b] - cont[a])[0];
     if (!g.metas) g.metas = {}; if (mMeta) g.metas[mMeta] = res.metas;
     g.visitas = g.visitas.filter(x => !meses.has(x.d.slice(0, 7))).concat(res.visitas);
+    if (res.plano && res.plano.length) g.plano = { arq: nome, em: new Date().toISOString(), ate: res.planoAte, lojas: res.plano }; // frequência contratada + marcas por dia (base dos Alertas)
     delete g.conferir;
     g.arquivos = g.arquivos.filter(a => !(a.meses || []).every(m => meses.has(m)));
     g.arquivos.push({ nome, importadoEm: new Date().toISOString(), meses: Array.from(meses).sort(), nGrupo: res.visitas.length, nSistema: res.sistema, ini: dts[0] || '', fim: dts[dts.length - 1] || '' });
@@ -5547,7 +5466,7 @@
     };
     el.querySelectorAll('[data-grp-rem]').forEach(b => b.onclick = () => {
       const a = arqs[+b.dataset.grpRem]; if (!a) return; const ms = new Set(a.meses || []), gg = grpBase();
-      gg.visitas = gg.visitas.filter(x => !ms.has(x.d.slice(0, 7))); gg.arquivos = gg.arquivos.filter(x => x !== a);
+      gg.visitas = gg.visitas.filter(x => !ms.has(x.d.slice(0, 7))); gg.arquivos = gg.arquivos.filter(x => x !== a); if (gg.plano && gg.plano.arq === a.nome) delete gg.plano;
       grpMsg = 'Planilha removida.'; if (typeof salvarEstado === 'function') salvarEstado(); grpAdminCard(el);
     });
   }
@@ -7428,14 +7347,14 @@
       if (typeof window[n] === 'function') window[n] = memoriza(n, window[n]);
     });
     // quem muda dados sempre salva e/ou redesenha: nesses momentos o reaproveitamento recomeça do zero
-    ['salvarEstado', 'renderizarDegustacoes', 'renderizarAssociacao', 'renderizarPromotores', 'renderizarDashboard', 'renderizarAuditoria', 'renderizarRelatorio', 'renderizarContestacao', 'renderizarSistematica', 'renderizarRevisao', 'renderizarAdmin', 'renderizarSoltas'].forEach(n => {
+    ['salvarEstado', 'renderizarDegustacoes', 'renderizarAssociacao', 'renderizarPromotores', 'renderizarDashboard', 'renderizarAuditoria', 'renderizarRelatorio', 'renderizarContestacao', 'renderizarSistematica', 'renderizarRevisao', 'renderizarAdmin'].forEach(n => {
       const o = window[n]; if (typeof o !== 'function') return;
       window[n] = function () { limpa(); const r = o.apply(this, arguments); limpa(); return r; };
     });
   })();
   // Diagnóstico de velocidade (Admin): mede cada tela com os dados reais deste navegador.
   (function () {
-    const TELAS = [['Dashboard', 'renderizarDashboard'], ['Auditoria', 'renderizarAuditoria'], ['Promotores', 'renderizarPromotores'], ['Livres', 'renderizarSoltas'], ['Contestação', 'renderizarContestacao'], ['Sistemática', 'renderizarSistematica'], ['Ações promocionais', 'renderizarDegustacoes'], ['Associação', 'renderizarAssociacao'], ['Revisão', 'renderizarRevisao'], ['Relatório', 'renderizarRelatorio'], ['Config', 'renderizarConfig']];
+    const TELAS = [['Dashboard', 'renderizarDashboard'], ['Auditoria', 'renderizarAuditoria'], ['Promotores', 'renderizarPromotores'], ['Alertas', 'renderizarAlertas'], ['Contestação', 'renderizarContestacao'], ['Sistemática', 'renderizarSistematica'], ['Ações promocionais', 'renderizarDegustacoes'], ['Associação', 'renderizarAssociacao'], ['Revisão', 'renderizarRevisao'], ['Relatório', 'renderizarRelatorio'], ['Config', 'renderizarConfig']];
     const esc2 = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
     function medir(el) {
       const linhas = [];
@@ -7487,5 +7406,132 @@
 })();
 </script>
 <!-- ═══ FIM SUBBLOCO 23 ═══ -->
+<script>
+/* ═══ SUBBLOCO 24: ALERTAS DE VISITA — cota semanal por loja ═══
+   Base: planilha da Pacto (Admin > Visitas via WhatsApp). Cada loja tem "Qtd de Visitas" por semana (1, 2, 3, 4 ou Diária)
+   e as marcas por dia (Sistema = Mob2con, Grupo = WhatsApp). O alerta compara o que já foi feito com o que deveria ter sido feito até o último dia completo da planilha. */
+(function () {
+  'use strict';
+  const DSEM = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  const pad = n => String(n).padStart(2, '0');
+  const isoDe = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const addD = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return isoDe(d); };
+  const dow = s => (new Date(s + 'T12:00:00').getDay() + 6) % 7; // 0 = segunda
+  const seg = s => addD(s, -dow(s));
+  const br = s => s.slice(8) + '/' + s.slice(5, 7);
+  const hoje = () => window.__hojeAlertas || isoDe(new Date());
+  const esc3 = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const compacto = t => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  let fSem = '', fRede = '', fProm = '', fSit = 'alerta';
+
+  // Avalia uma semana (segunda a sábado; domingo e feriado não são dia de visita) até o último dia completo da planilha.
+  function avaliar(P, semIni) {
+    const corte = P.ate < hoje() ? P.ate : hoje();
+    const dias = [0, 1, 2, 3, 4, 5].map(i => addD(semIni, i));
+    const fer = new Map(); [...new Set(dias.map(d => +d.slice(0, 4)))].forEach(a => sistFeriados(a).forEach((n, d) => fer.set(d, n)));
+    const uteis = dias.filter(d => !fer.has(d)), passados = uteis.filter(d => d <= corte).length, restam = uteis.length - passados;
+    const fim = addD(semIni, 6);
+    const lojas = P.lojas.map(l => {
+      const q = Math.min(l.f, uteis.length), feitas = Object.keys(l.m).filter(d => d >= semIni && d <= fim && d <= corte).length;
+      const esperado = uteis.length ? Math.floor(q * passados / uteis.length) : 0;
+      let sit = 'ok';
+      if (q > 0 && feitas < q) sit = feitas + restam < q ? 'critica' : (feitas < esperado ? 'atrasada' : 'ok');
+      return { r: l.r, rn: l.rn, l: l.l, p: l.p, f: l.f, q, feitas, esperado, falta: Math.max(0, q - feitas), restam, sit, m: l.m, dias };
+    });
+    return { corte, dias, fer, uteis, passados, restam, lojas };
+  }
+  const ordem = { critica: 0, atrasada: 1, ok: 2 };
+  function semanasDe(P) {
+    const ds = []; P.lojas.forEach(l => Object.keys(l.m).forEach(d => ds.push(d)));
+    if (!ds.length) return [];
+    ds.sort(); const corte = P.ate < hoje() ? P.ate : hoje(), out = []; let s = seg(ds[0]); const ult = seg(corte);
+    while (s <= ult) { out.push(s); s = addD(s, 7); }
+    return out;
+  }
+  function semanaPadrao(P, semanas) {
+    if (!semanas.length) return '';
+    const ult = semanas[semanas.length - 1], av = avaliar(P, ult);
+    return av.passados < 2 && semanas.length > 1 ? semanas[semanas.length - 2] : ult; // segunda de manhã: a semana nova ainda não diz nada; mostra a que acabou
+  }
+  const chipSit = s => s === 'critica' ? '<span style="background:#FADBD8;color:#B03A2E;border:1px solid #E6B0AA;">Crítica</span>' : s === 'atrasada' ? '<span style="background:#FDEBD0;color:#B9770E;border:1px solid #F5CBA7;">Atrasada</span>' : '<span style="background:#E8F5E9;color:#1F6B43;border:1px solid #BFE3C9;">Em dia</span>';
+
+  window.alertasResumo = function () { // para o selo da aba
+    try { const P = (Estado.grupo || {}).plano; if (!P || !P.lojas) return null; const sem = semanasDe(P); if (!sem.length) return null; const av = avaliar(P, semanaPadrao(P, sem)); return { crit: av.lojas.filter(x => x.sit === 'critica').length, atr: av.lojas.filter(x => x.sit === 'atrasada').length }; } catch (e) { return null; }
+  };
+  window.atualizarSeloAlertas = function () {
+    const b = document.querySelector('nav button[data-tela="alertas"]'); if (!b) return;
+    const r = window.alertasResumo(), n = r ? r.crit + r.atr : 0;
+    b.innerHTML = 'Alertas' + (n ? ` <span style="display:inline-block;min-width:16px;padding:0 5px;border-radius:9px;background:#C0392B;color:#fff;font-size:10px;line-height:16px;text-align:center;">${n}</span>` : '');
+  };
+
+  window.renderizarAlertas = function () {
+    const c = document.getElementById('tela-alertas'); if (!c) return;
+    const P = (Estado.grupo || {}).plano;
+    if (!P || !P.lojas || !P.lojas.length) {
+      c.innerHTML = `<div class="card"><h2>Alertas de visita</h2><p style="line-height:1.5;">Ainda não há frequência de visitas carregada. Em <strong>Admin</strong>, no card <em>Visitas via WhatsApp</em>, anexe a planilha da Pacto que tem a coluna <strong>Qtd de Visitas</strong> (1, 2, 3, 4 visitas por semana ou Diária) e as marcas de cada dia. Com ela, o sistema compara o que cada loja já recebeu com o que deveria ter recebido até hoje e avisa antes do mês acabar.</p><p style="margin-top:10px;font-size:12px;color:var(--cor-texto-secundario);">As planilhas antigas (uma aba por rede) não trazem a frequência, então não servem para os alertas.</p></div>`;
+      window.atualizarSeloAlertas(); return;
+    }
+    const semanas = semanasDe(P);
+    if (!semanas.length) { c.innerHTML = '<div class="card"><h2>Alertas de visita</h2><p>A planilha não tem nenhuma marca de visita até hoje.</p></div>'; return; }
+    if (!fSem || !semanas.includes(fSem)) fSem = semanaPadrao(P, semanas);
+    const av = avaliar(P, fSem), todas = av.lojas;
+    const redes = [...new Map(todas.map(x => [x.r, x.rn])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
+    const proms = [...new Set(todas.map(x => x.p).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    if (fRede && !redes.some(x => x[0] === fRede)) fRede = ''; if (fProm && !proms.includes(fProm)) fProm = '';
+    const nC = todas.filter(x => x.sit === 'critica').length, nA = todas.filter(x => x.sit === 'atrasada').length, nO = todas.length - nC - nA;
+    const faltaC = todas.filter(x => x.sit === 'critica').reduce((t, x) => t + x.falta, 0);
+    let lista = todas.filter(x => (!fRede || x.r === fRede) && (!fProm || x.p === fProm) && (fSit === 'todas' || (fSit === 'alerta' ? x.sit !== 'ok' : x.sit === fSit)));
+    lista.sort((a, b) => ordem[a.sit] - ordem[b.sit] || b.falta - a.falta || a.rn.localeCompare(b.rn, 'pt-BR') || a.l.localeCompare(b.l, 'pt-BR', { numeric: true }));
+    const caixa = (t, v, cor, sub) => `<div style="flex:1;min-width:120px;padding:10px 6px;background:#F8F9FA;border-radius:6px;text-align:center;border-top:3px solid ${cor};"><div style="font-size:11px;color:var(--cor-texto-secundario);text-transform:uppercase;">${t}</div><div style="font-size:22px;font-weight:bold;color:${cor};">${v}</div><div style="font-size:11px;color:var(--cor-texto-secundario);">${sub}</div></div>`;
+    const semFim = addD(fSem, 5), fechada = av.restam === 0, defasagem = hoje() > P.ate && P.ate < semFim;
+    const aviso = defasagem ? `<div style="margin:10px 0;padding:8px 10px;background:#FFF4E5;border-left:4px solid #E67E22;font-size:12px;border-radius:4px;">A planilha tem dados completos só até <b>${br(P.ate)}</b>. De ${br(addD(P.ate, 1))} até hoje o sistema não sabe o que aconteceu: anexe uma planilha mais nova para os alertas acompanharem os dias recentes.</div>` : '';
+    const cel = (x, d) => { const m = x.m[d], f = av.fer.get(d), fut = d > av.corte; return `<td style="text-align:center;padding:3px 2px;font-size:11px;${m ? 'background:' + (m === 'G' ? '#FDEBD0;color:#B9770E' : '#D5F0DD;color:#1F6B43') + ';font-weight:bold;' : f ? 'background:#EEE;color:#999;' : fut ? 'color:#CCC;' : 'color:#C0392B;'}" title="${esc3(br(d))}${f ? ' · feriado: ' + esc3(f) : ''}">${m ? (m === 'G' ? 'G' : '✓') : f ? 'F' : fut ? '·' : '–'}</td>`; };
+    const linhas = lista.map(x => `<tr class="al-lin" data-rk="${esc3(x.r)}" data-loja="${esc3(x.l)}" style="cursor:pointer;border-top:1px solid #ECEFF1;" title="Abrir a Sistemática desta loja"><td style="padding:6px 5px;font-size:11px;font-weight:bold;white-space:nowrap;">${chipSit(x.sit).replace('<span ', '<span class="al-chip" ')}</td><td style="padding:6px 5px;">${esc3(x.rn)}</td><td style="padding:6px 5px;font-weight:bold;">${esc3(x.l)}</td><td style="padding:6px 5px;">${esc3(x.p || '–')}</td><td style="text-align:center;">${x.f === 6 ? 'Diária' : x.f}</td><td style="text-align:center;font-weight:bold;">${x.feitas} de ${x.q}</td><td style="text-align:center;${x.falta ? 'font-weight:bold;color:#B03A2E;' : 'color:#AAA;'}">${x.falta || '–'}</td><td style="text-align:center;color:#555;">${x.restam}</td>${av.dias.map(d => cel(x, d)).join('')}</tr>`).join('');
+    c.innerHTML = `<style>.al-chip{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:bold;}.al-lin:hover{background:#F1F6F3;}</style>
+      <div class="card"><h2>Alertas de visita</h2>
+      <p style="font-size:12px;line-height:1.5;margin-bottom:10px;">Cada loja tem uma <b>cota semanal</b> (coluna <em>Qtd de Visitas</em> da planilha da Pacto). O sistema conta as visitas já feitas na semana (Mob2con e WhatsApp) e compara com o ritmo esperado: <b>Atrasada</b> = está abaixo do ritmo, mas ainda dá tempo; <b>Crítica</b> = os dias que restam não bastam mais para cumprir a cota. Domingo e feriado não contam como dia de visita. Clique numa linha para abrir a Sistemática da loja.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">${caixa('Críticas', nC, '#B03A2E', faltaC + ' visita(s) a menos')}${caixa('Atrasadas', nA, '#E67E22', 'ainda dá tempo')}${caixa('Em dia', nO, '#27AE60', 'de ' + todas.length + ' loja(s)')}</div>
+      <div style="font-size:12px;color:var(--cor-texto-secundario);margin-bottom:8px;">Semana de ${br(fSem)} a ${br(semFim)} · ${fechada ? 'semana fechada' : 'dados completos até ' + br(av.corte) + ' (' + av.passados + ' de ' + av.uteis.length + ' dias úteis)'} · planilha: ${esc3(P.arq || '')}</div>${aviso}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <select id="al-sem" style="padding:8px;border:1px solid #CCC;border-radius:6px;font-size:13px;">${semanas.slice().reverse().map(s => `<option value="${s}" ${s === fSem ? 'selected' : ''}>Semana de ${br(s)} a ${br(addD(s, 5))}</option>`).join('')}</select>
+        <select id="al-sit" style="padding:8px;border:1px solid #CCC;border-radius:6px;font-size:13px;"><option value="alerta" ${fSit === 'alerta' ? 'selected' : ''}>Críticas e atrasadas</option><option value="critica" ${fSit === 'critica' ? 'selected' : ''}>Só críticas</option><option value="atrasada" ${fSit === 'atrasada' ? 'selected' : ''}>Só atrasadas</option><option value="ok" ${fSit === 'ok' ? 'selected' : ''}>Em dia</option><option value="todas" ${fSit === 'todas' ? 'selected' : ''}>Todas</option></select>
+        <select id="al-rede" style="padding:8px;border:1px solid #CCC;border-radius:6px;font-size:13px;"><option value="">Todas as redes</option>${redes.map(([k, n]) => `<option value="${esc3(k)}" ${k === fRede ? 'selected' : ''}>${esc3(n)}</option>`).join('')}</select>
+        <select id="al-prom" style="padding:8px;border:1px solid #CCC;border-radius:6px;font-size:13px;"><option value="">Todos os promotores</option>${proms.map(p => `<option value="${esc3(p)}" ${p === fProm ? 'selected' : ''}>${esc3(p)}</option>`).join('')}</select></div>
+      ${lista.length ? `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr style="background:#F8F9FA;font-size:11px;text-transform:uppercase;"><th style="text-align:left;padding:6px 5px;">Situação</th><th style="text-align:left;">Rede</th><th style="text-align:left;">Loja</th><th style="text-align:left;">Promotor</th><th>Cota/sem.</th><th>Feitas</th><th>Faltam</th><th>Dias úteis restantes</th>${DSEM.map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>${linhas}</tbody></table></div><p style="font-size:11px;color:var(--cor-texto-secundario);margin-top:6px;">✓ visita no Mob2con · G visita pelo WhatsApp · – dia útil sem visita · F feriado · · dia ainda sem dados.</p>` : '<p style="padding:14px;text-align:center;color:#27AE60;font-weight:bold;">Nenhuma loja neste filtro.</p>'}
+      <button id="al-csv" style="width:100%;margin-top:14px;padding:12px;background:var(--cor-primaria);color:white;border:none;border-radius:8px;font-weight:bold;cursor:pointer;">Baixar lista em CSV</button></div>`;
+    const re = () => window.renderizarAlertas();
+    c.querySelector('#al-sem').onchange = e => { fSem = e.target.value; re(); }; c.querySelector('#al-sit').onchange = e => { fSit = e.target.value; re(); };
+    c.querySelector('#al-rede').onchange = e => { fRede = e.target.value; re(); }; c.querySelector('#al-prom').onchange = e => { fProm = e.target.value; re(); };
+    c.querySelector('#al-csv').onclick = () => {
+      let csv = 'Semana;Situação;Rede;Loja;Promotor;Cota semanal;Feitas;Faltam;Dias úteis restantes\n';
+      lista.forEach(x => { csv += [br(fSem) + ' a ' + br(semFim), x.sit === 'critica' ? 'Crítica' : x.sit === 'atrasada' ? 'Atrasada' : 'Em dia', x.rn, x.l, x.p || '', x.q, x.feitas, x.falta, x.restam].join(';') + '\n'; });
+      baixarCSV(nomeArquivoTrade(Estado.config.mesAtivo, 'Alertas de Visita', 'csv'), csv);
+    };
+    c.querySelectorAll('.al-lin').forEach(tr => tr.onclick = () => {
+      const mes = av.corte.slice(0, 7);
+      sistMes = mes; sistRede = tr.dataset.rk; window.__sistDestaque = tr.dataset.loja;
+      const b = document.querySelector('nav button[data-tela="sistematica"]'); if (b) b.click();
+    });
+    window.atualizarSeloAlertas();
+  };
+
+  // Ao abrir a Sistemática por um alerta, destaca a linha da loja (o nome do Book pode diferir do nome da planilha: compara sem acento/pontuação).
+  (function () {
+    const o = window.renderizarSistematica; if (typeof o !== 'function') return;
+    window.renderizarSistematica = function () {
+      const r = o.apply(this, arguments), alvo = window.__sistDestaque; window.__sistDestaque = '';
+      if (alvo) try {
+        const k = compacto(alvo); let ach = null;
+        document.querySelectorAll('#tela-sistematica td.sv-n').forEach(td => { if (ach) return; const t = compacto(td.textContent); if (t && (t === k || t.includes(k) || k.includes(t))) ach = td; });
+        if (ach) { const tr = ach.closest('tr'); tr.style.outline = '3px solid #E67E22'; tr.style.background = '#FFF4E5'; setTimeout(() => ach.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50); }
+      } catch (e) { /* ignora */ }
+      return r;
+    };
+    const g = window.grpImportar; if (typeof g === 'function') window.grpImportar = function () { const r = g.apply(this, arguments); try { fSem = ''; window.atualizarSeloAlertas(); } catch (e) { /* ignora */ } return r; };
+    setTimeout(() => { try { window.atualizarSeloAlertas(); } catch (e) { /* ignora */ } }, 1500);
+  })();
+})();
+</script>
+<!-- ═══ FIM SUBBLOCO 24 ═══ -->
 </body>
 </html>
