@@ -7453,21 +7453,34 @@
       // contratada (planilha da Pacto), se existir
       const ctr = new Map(); if (g.plano && g.plano.lojas) g.plano.lojas.forEach(x => ctr.set(x.r + '|' + compacto(x.l), x.f));
       const fer = new Set(); for (let a = +ate.slice(0, 4) - 1; a <= +ate.slice(0, 4) + 1; a++) { try { sistFeriados(a).forEach((n, d) => fer.add(d)); } catch (e) { /* ignora */ } }
+      // MEMÓRIA: contagem por semana fechada de cada loja, guardada no próprio estado (nunca diminui). Cada Book ou planilha nova só acrescenta semanas.
+      const ap = g.aprendido && g.aprendido.lojas ? g.aprendido : (g.aprendido = { lojas: {}, em: '' });
+      let mudou = false;
       L.forEach((l, k) => {
+        const ds = Object.keys(l.m); if (!ds.length) return;
+        const w = {}; ds.forEach(d => { const sm = seg(d); if (sm < ultSem) w[sm] = (w[sm] || 0) + 1; });
+        if (!Object.keys(w).length) return;
+        const m = ap.lojas[k] || (ap.lojas[k] = { r: l.r, rn: l.rn, l: l.l, p: l.p, w: {} });
+        if (l.p && m.p !== l.p) { m.p = l.p; mudou = true; }
+        Object.keys(w).forEach(sm => { let u = 0; for (let j = 0; j < 6; j++) if (!fer.has(addD(sm, j))) u++; const n = Math.min(w[sm], u); if (!(m.w[sm] >= n)) { m.w[sm] = n; mudou = true; } });
+      });
+      if (mudou) { ap.em = new Date().toISOString(); try { if (typeof salvarEstado === 'function') salvarEstado(); } catch (e) { /* ignora */ } }
+      const pool = new Map(); // lojas com dados agora + lojas só da memória (dados antigos já removidos)
+      L.forEach((l, k) => pool.set(k, l));
+      const redesAtivas = new Set(); L.forEach(l => { if (Object.keys(l.m).some(d => d >= ultSem)) redesAtivas.add(l.r); }); // só entra loja da memória cuja rede tem dados nesta semana (evita falso alarme por dado removido)
+      Object.keys(ap.lojas).forEach(k => { if (!pool.has(k) && redesAtivas.has(ap.lojas[k].r)) { const m = ap.lojas[k]; pool.set(k, { r: m.r, rn: m.rn, l: m.l, p: m.p, f: 0, m: {} }); } });
+      pool.forEach((l, k) => {
         let f = ctr.get(k) || 0, orig = f ? 'contratada' : '';
-        if (!f) { // histórico: até 4 semanas fechadas antes da semana corrente
-          const cont = [];
-          for (let i = 1; i <= 4; i++) {
-            const ini = addD(ultSem, -7 * i); let n = 0, u = 0;
-            for (let j = 0; j < 6; j++) { const d = addD(ini, j); if (!fer.has(d)) u++; if (l.m[d]) n++; }
-            if (n > 0) cont.push(Math.min(n, u));
-          }
-          if (cont.length >= 2) { cont.sort((a, b) => a - b); f = Math.ceil((cont[Math.floor((cont.length - 1) / 2)] + cont[Math.floor(cont.length / 2)]) / 2); orig = 'histórico'; }
+        if (!f) {
+          const m = ap.lojas[k], cont = [];
+          if (m) for (let i = 1; i <= 4; i++) { const n = m.w[addD(ultSem, -7 * i)]; if (n > 0) cont.push(n); }
+          if (cont.length >= 2) { cont.sort((x, y) => x - y); f = Math.ceil((cont[Math.floor((cont.length - 1) / 2)] + cont[Math.floor(cont.length / 2)]) / 2); orig = 'histórico'; }
         }
         if (f) { l.f = Math.min(f, 6); l.o = orig; out.push(l); }
       });
     }
-    cachePl = { arq: 'Books + WhatsApp (já carregados)', em: ch, ate, lojas: out, total: L.size };
+    const apn = (g.aprendido && g.aprendido.lojas) || {}; let nSem = 0; Object.keys(apn).forEach(k => { nSem += Object.keys(apn[k].w).length; });
+    cachePl = { arq: 'Books + WhatsApp (já carregados)', em: ch, ate, lojas: out, total: Math.max(L.size, Object.keys(apn).length), mem: { lojas: Object.keys(apn).length, sem: nSem, em: (g.aprendido && g.aprendido.em) || '' } };
     return out.length ? cachePl : null;
   }
 
@@ -7538,7 +7551,7 @@
       <div class="card"><h2>Alertas de visita</h2>
       <p style="font-size:12px;line-height:1.5;margin-bottom:10px;">Cada loja tem uma <b>cota semanal</b> (o ritmo das últimas semanas da loja, calculado dos Books e do WhatsApp). O sistema conta as visitas já feitas na semana (Mob2con e WhatsApp) e compara com o ritmo esperado: <b>Atrasada</b> = está abaixo do ritmo, mas ainda dá tempo; <b>Crítica</b> = os dias que restam não bastam mais para cumprir a cota. Domingo e feriado não contam como dia de visita. Clique numa linha para abrir a Sistemática da loja.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">${caixa('Críticas', nC, '#B03A2E', faltaC + ' visita(s) a menos')}${caixa('Atrasadas', nA, '#E67E22', 'ainda dá tempo')}${caixa('Em dia', nO, '#27AE60', 'de ' + todas.length + ' loja(s)')}</div>
-      <div style="font-size:12px;color:var(--cor-texto-secundario);margin-bottom:8px;">Semana de ${br(fSem)} a ${br(semFim)} · ${fechada ? 'semana fechada' : 'dados completos até ' + br(av.corte) + ' (' + av.passados + ' de ' + av.uteis.length + ' dias úteis)'} · base: ${esc3(P.arq || '')} · ${P.lojas.length} loja(s) com cota, de ${P.total} vistas nos dados</div>${aviso}
+      <div style="font-size:12px;color:var(--cor-texto-secundario);margin-bottom:8px;">Semana de ${br(fSem)} a ${br(semFim)} · ${fechada ? 'semana fechada' : 'dados completos até ' + br(av.corte) + ' (' + av.passados + ' de ' + av.uteis.length + ' dias úteis)'} · base: ${esc3(P.arq || '')} · ${P.lojas.length} loja(s) com cota, de ${P.total} conhecidas · memória: ${P.mem.lojas} loja(s), ${P.mem.sem} semana(s) aprendidas${P.mem.em ? ', atualizada em ' + br(P.mem.em.slice(0, 10)) : ''}</div>${aviso}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
         <select id="al-sem" style="padding:8px;border:1px solid #CCC;border-radius:6px;font-size:13px;">${semanas.slice().reverse().map(s => `<option value="${s}" ${s === fSem ? 'selected' : ''}>Semana de ${br(s)} a ${br(addD(s, 5))}</option>`).join('')}</select>
         <select id="al-sit" style="padding:8px;border:1px solid #CCC;border-radius:6px;font-size:13px;"><option value="alerta" ${fSit === 'alerta' ? 'selected' : ''}>Críticas e atrasadas</option><option value="critica" ${fSit === 'critica' ? 'selected' : ''}>Só críticas</option><option value="atrasada" ${fSit === 'atrasada' ? 'selected' : ''}>Só atrasadas</option><option value="ok" ${fSit === 'ok' ? 'selected' : ''}>Em dia</option><option value="todas" ${fSit === 'todas' ? 'selected' : ''}>Todas</option></select>
