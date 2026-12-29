@@ -449,7 +449,7 @@
         ['Dashboard', 'Painel geral do mês: velocímetros por rede e total, valores cobrado, auditado e desconto.'],
         ['Auditoria', 'Detalhe por rede, loja e visita, com a evidência de cada uma (arquivo, página, hora). Questões em aberto, fidelidade ao plano, lojas com excesso, lista das visitas sem comprovação e alertas de volume por promotor/dia.'],
         ['Promotores', 'Ranking de execuções por promotor, lido das legendas das fotos. Toque numa linha para ver dia a dia.'],
-        ['Alertas', 'Compara as visitas feitas na semana com a cota de cada loja (coluna Qtd de Visitas da planilha da Pacto). Atrasada = abaixo do ritmo, ainda dá tempo; Crítica = os dias restantes não bastam. Clique na loja para abrir a Sistemática. Domingo e feriado não contam.'],
+        ['Alertas', 'Compara as visitas feitas na semana (Books e WhatsApp já carregados) com a cota de cada loja, calculada pelo ritmo das últimas semanas. Atrasada = abaixo do ritmo, ainda dá tempo; Crítica = os dias restantes não bastam. Clique na loja para abrir a Sistemática. Domingo e feriado não contam.'],
         ['Revisão', 'Fila de fotos que precisam de decisão humana. Cada decisão fica registrada.'],
         ['Relatório', 'Visão consolidada para impressão e exportação.'],
         ['Admin', 'Importação dos arquivos, processamento e publicação (somente operador).'],
@@ -7408,8 +7408,9 @@
 <!-- ═══ FIM SUBBLOCO 23 ═══ -->
 <script>
 /* ═══ SUBBLOCO 24: ALERTAS DE VISITA — cota semanal por loja ═══
-   Base: planilha da Pacto (Admin > Visitas via WhatsApp). Cada loja tem "Qtd de Visitas" por semana (1, 2, 3, 4 ou Diária)
-   e as marcas por dia (Sistema = Mob2con, Grupo = WhatsApp). O alerta compara o que já foi feito com o que deveria ter sido feito até o último dia completo da planilha. */
+   Base: o que já está carregado — fotos dos Books (Mob2con, marca ✓) e visitas do WhatsApp (marca G). Nada novo para anexar.
+   Cota semanal de cada loja = o ritmo das últimas semanas fechadas (mediana das semanas com visita); se a planilha da Pacto com "Qtd de Visitas"
+   estiver carregada, a cota contratada dela prevalece. O alerta compara o que foi feito com o que deveria ter sido feito até o último dia com dados. */
 (function () {
   'use strict';
   const DSEM = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -7423,6 +7424,52 @@
   const esc3 = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const compacto = t => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   let fSem = '', fRede = '', fProm = '', fSit = 'alerta';
+
+  // Monta o "plano" a partir dos Books e do WhatsApp já carregados (mesma forma que a planilha da Pacto tinha).
+  let cachePl = null, cacheChave = '';
+  function montarPlano() {
+    const g = Estado.grupo || {}, ch = [Object.keys(Estado.meses || {}).map(k => k + ((Estado.meses[k].fotos || []).length)).join(','), (g.visitas || []).length, g.plano ? g.plano.em : '', hoje()].join('|');
+    if (cachePl && ch === cacheChave) return cachePl.lojas.length ? cachePl : null;
+    cacheChave = ch;
+    const L = new Map(); // chave rk|loja compacta -> loja
+    const get = (rk, rn, nome, prom) => { const k = rk + '|' + compacto(nome); let l = L.get(k); if (!l) L.set(k, l = { r: rk, rn, l: nome, p: '', f: 0, m: {} }); if (prom) l.p = prom; return l; };
+    let D = null; try { D = sistDados(); } catch (e) { D = null; }
+    const bl = new Map();
+    if (D) D.redes.forEach(r => r.lojas.forEach(x => {
+      bl.set(x.key, { key: x.key, rk: x.rk, nome: x.nome });
+      const l = get(r.rk, r.nome, x.nome, '');
+      x.dias.forEach((v, d) => { l.m[d] = 'S'; const p = Array.from(v.proms || [])[0]; if (p) l.p = p; });
+    }));
+    (g.visitas || []).forEach(v => {
+      let alvo = null;
+      try { const p = typeof grpPar === 'function' ? grpPar(v.r, v.l, bl) : null; if (p && p.key && bl.has(p.key)) { const b = bl.get(p.key); alvo = get(b.rk, (D.redes.get(b.rk) || {}).nome || v.rn, b.nome, ''); } } catch (e) { alvo = null; }
+      if (!alvo) alvo = get(v.r, v.rn, v.l, '');
+      if (v.p) alvo.p = alvo.p || v.p;
+      if (!alvo.m[v.d]) alvo.m[v.d] = 'G';
+    });
+    let ate = ''; L.forEach(l => Object.keys(l.m).forEach(d => { if (d > ate) ate = d; }));
+    const out = []; if (ate) {
+      const hj = hoje(), corte = ate < hj ? ate : hj, ultSem = seg(corte);
+      // contratada (planilha da Pacto), se existir
+      const ctr = new Map(); if (g.plano && g.plano.lojas) g.plano.lojas.forEach(x => ctr.set(x.r + '|' + compacto(x.l), x.f));
+      const fer = new Set(); for (let a = +ate.slice(0, 4) - 1; a <= +ate.slice(0, 4) + 1; a++) { try { sistFeriados(a).forEach((n, d) => fer.add(d)); } catch (e) { /* ignora */ } }
+      L.forEach((l, k) => {
+        let f = ctr.get(k) || 0, orig = f ? 'contratada' : '';
+        if (!f) { // histórico: até 4 semanas fechadas antes da semana corrente
+          const cont = [];
+          for (let i = 1; i <= 4; i++) {
+            const ini = addD(ultSem, -7 * i); let n = 0, u = 0;
+            for (let j = 0; j < 6; j++) { const d = addD(ini, j); if (!fer.has(d)) u++; if (l.m[d]) n++; }
+            if (n > 0) cont.push(Math.min(n, u));
+          }
+          if (cont.length >= 2) { cont.sort((a, b) => a - b); f = Math.ceil((cont[Math.floor((cont.length - 1) / 2)] + cont[Math.floor(cont.length / 2)]) / 2); orig = 'histórico'; }
+        }
+        if (f) { l.f = Math.min(f, 6); l.o = orig; out.push(l); }
+      });
+    }
+    cachePl = { arq: 'Books + WhatsApp (já carregados)', em: ch, ate, lojas: out, total: L.size };
+    return out.length ? cachePl : null;
+  }
 
   // Avalia uma semana (segunda a sábado; domingo e feriado não são dia de visita) até o último dia completo da planilha.
   function avaliar(P, semIni) {
@@ -7456,7 +7503,7 @@
   const chipSit = s => s === 'critica' ? '<span style="background:#FADBD8;color:#B03A2E;border:1px solid #E6B0AA;">Crítica</span>' : s === 'atrasada' ? '<span style="background:#FDEBD0;color:#B9770E;border:1px solid #F5CBA7;">Atrasada</span>' : '<span style="background:#E8F5E9;color:#1F6B43;border:1px solid #BFE3C9;">Em dia</span>';
 
   window.alertasResumo = function () { // para o selo da aba
-    try { const P = (Estado.grupo || {}).plano; if (!P || !P.lojas) return null; const sem = semanasDe(P); if (!sem.length) return null; const av = avaliar(P, semanaPadrao(P, sem)); return { crit: av.lojas.filter(x => x.sit === 'critica').length, atr: av.lojas.filter(x => x.sit === 'atrasada').length }; } catch (e) { return null; }
+    try { const P = montarPlano(); if (!P) return null; const sem = semanasDe(P); if (!sem.length) return null; const av = avaliar(P, semanaPadrao(P, sem)); return { crit: av.lojas.filter(x => x.sit === 'critica').length, atr: av.lojas.filter(x => x.sit === 'atrasada').length }; } catch (e) { return null; }
   };
   window.atualizarSeloAlertas = function () {
     const b = document.querySelector('nav button[data-tela="alertas"]'); if (!b) return;
@@ -7466,13 +7513,13 @@
 
   window.renderizarAlertas = function () {
     const c = document.getElementById('tela-alertas'); if (!c) return;
-    const P = (Estado.grupo || {}).plano;
-    if (!P || !P.lojas || !P.lojas.length) {
-      c.innerHTML = `<div class="card"><h2>Alertas de visita</h2><p style="line-height:1.5;">Ainda não há frequência de visitas carregada. Em <strong>Admin</strong>, no card <em>Visitas via WhatsApp</em>, anexe a planilha da Pacto que tem a coluna <strong>Qtd de Visitas</strong> (1, 2, 3, 4 visitas por semana ou Diária) e as marcas de cada dia. Com ela, o sistema compara o que cada loja já recebeu com o que deveria ter recebido até hoje e avisa antes do mês acabar.</p><p style="margin-top:10px;font-size:12px;color:var(--cor-texto-secundario);">As planilhas antigas (uma aba por rede) não trazem a frequência, então não servem para os alertas.</p></div>`;
+    const P = montarPlano();
+    if (!P) {
+      c.innerHTML = `<div class="card"><h2>Alertas de visita</h2><p style="line-height:1.5;">Ainda não há histórico suficiente. Os alertas usam os <strong>Books</strong> e as <strong>visitas do WhatsApp</strong> já carregados: a cota de cada loja é o ritmo das últimas semanas (precisa de pelo menos 2 semanas fechadas com visita). Importe os Books e as visitas dos meses anteriores no Admin.</p></div>`;
       window.atualizarSeloAlertas(); return;
     }
     const semanas = semanasDe(P);
-    if (!semanas.length) { c.innerHTML = '<div class="card"><h2>Alertas de visita</h2><p>A planilha não tem nenhuma marca de visita até hoje.</p></div>'; return; }
+    if (!semanas.length) { c.innerHTML = '<div class="card"><h2>Alertas de visita</h2><p>Nenhuma visita registrada até hoje.</p></div>'; return; }
     if (!fSem || !semanas.includes(fSem)) fSem = semanaPadrao(P, semanas);
     const av = avaliar(P, fSem), todas = av.lojas;
     const redes = [...new Map(todas.map(x => [x.r, x.rn])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
@@ -7484,14 +7531,14 @@
     lista.sort((a, b) => ordem[a.sit] - ordem[b.sit] || b.falta - a.falta || a.rn.localeCompare(b.rn, 'pt-BR') || a.l.localeCompare(b.l, 'pt-BR', { numeric: true }));
     const caixa = (t, v, cor, sub) => `<div style="flex:1;min-width:120px;padding:10px 6px;background:#F8F9FA;border-radius:6px;text-align:center;border-top:3px solid ${cor};"><div style="font-size:11px;color:var(--cor-texto-secundario);text-transform:uppercase;">${t}</div><div style="font-size:22px;font-weight:bold;color:${cor};">${v}</div><div style="font-size:11px;color:var(--cor-texto-secundario);">${sub}</div></div>`;
     const semFim = addD(fSem, 5), fechada = av.restam === 0, defasagem = hoje() > P.ate && P.ate < semFim;
-    const aviso = defasagem ? `<div style="margin:10px 0;padding:8px 10px;background:#FFF4E5;border-left:4px solid #E67E22;font-size:12px;border-radius:4px;">A planilha tem dados completos só até <b>${br(P.ate)}</b>. De ${br(addD(P.ate, 1))} até hoje o sistema não sabe o que aconteceu: anexe uma planilha mais nova para os alertas acompanharem os dias recentes.</div>` : '';
+    const aviso = defasagem ? `<div style="margin:10px 0;padding:8px 10px;background:#FFF4E5;border-left:4px solid #E67E22;font-size:12px;border-radius:4px;">Os Books e o WhatsApp carregados vão só até <b>${br(P.ate)}</b>. De ${br(addD(P.ate, 1))} até hoje o sistema não sabe o que aconteceu: importe os dados mais recentes para os alertas acompanharem os dias atuais.</div>` : '';
     const cel = (x, d) => { const m = x.m[d], f = av.fer.get(d), fut = d > av.corte; return `<td style="text-align:center;padding:3px 2px;font-size:11px;${m ? 'background:' + (m === 'G' ? '#FDEBD0;color:#B9770E' : '#D5F0DD;color:#1F6B43') + ';font-weight:bold;' : f ? 'background:#EEE;color:#999;' : fut ? 'color:#CCC;' : 'color:#C0392B;'}" title="${esc3(br(d))}${f ? ' · feriado: ' + esc3(f) : ''}">${m ? (m === 'G' ? 'G' : '✓') : f ? 'F' : fut ? '·' : '–'}</td>`; };
     const linhas = lista.map(x => `<tr class="al-lin" data-rk="${esc3(x.r)}" data-loja="${esc3(x.l)}" style="cursor:pointer;border-top:1px solid #ECEFF1;" title="Abrir a Sistemática desta loja"><td style="padding:6px 5px;font-size:11px;font-weight:bold;white-space:nowrap;">${chipSit(x.sit).replace('<span ', '<span class="al-chip" ')}</td><td style="padding:6px 5px;">${esc3(x.rn)}</td><td style="padding:6px 5px;font-weight:bold;">${esc3(x.l)}</td><td style="padding:6px 5px;">${esc3(x.p || '–')}</td><td style="text-align:center;">${x.f === 6 ? 'Diária' : x.f}</td><td style="text-align:center;font-weight:bold;">${x.feitas} de ${x.q}</td><td style="text-align:center;${x.falta ? 'font-weight:bold;color:#B03A2E;' : 'color:#AAA;'}">${x.falta || '–'}</td><td style="text-align:center;color:#555;">${x.restam}</td>${av.dias.map(d => cel(x, d)).join('')}</tr>`).join('');
     c.innerHTML = `<style>.al-chip{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:bold;}.al-lin:hover{background:#F1F6F3;}</style>
       <div class="card"><h2>Alertas de visita</h2>
-      <p style="font-size:12px;line-height:1.5;margin-bottom:10px;">Cada loja tem uma <b>cota semanal</b> (coluna <em>Qtd de Visitas</em> da planilha da Pacto). O sistema conta as visitas já feitas na semana (Mob2con e WhatsApp) e compara com o ritmo esperado: <b>Atrasada</b> = está abaixo do ritmo, mas ainda dá tempo; <b>Crítica</b> = os dias que restam não bastam mais para cumprir a cota. Domingo e feriado não contam como dia de visita. Clique numa linha para abrir a Sistemática da loja.</p>
+      <p style="font-size:12px;line-height:1.5;margin-bottom:10px;">Cada loja tem uma <b>cota semanal</b> (o ritmo das últimas semanas da loja, calculado dos Books e do WhatsApp). O sistema conta as visitas já feitas na semana (Mob2con e WhatsApp) e compara com o ritmo esperado: <b>Atrasada</b> = está abaixo do ritmo, mas ainda dá tempo; <b>Crítica</b> = os dias que restam não bastam mais para cumprir a cota. Domingo e feriado não contam como dia de visita. Clique numa linha para abrir a Sistemática da loja.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">${caixa('Críticas', nC, '#B03A2E', faltaC + ' visita(s) a menos')}${caixa('Atrasadas', nA, '#E67E22', 'ainda dá tempo')}${caixa('Em dia', nO, '#27AE60', 'de ' + todas.length + ' loja(s)')}</div>
-      <div style="font-size:12px;color:var(--cor-texto-secundario);margin-bottom:8px;">Semana de ${br(fSem)} a ${br(semFim)} · ${fechada ? 'semana fechada' : 'dados completos até ' + br(av.corte) + ' (' + av.passados + ' de ' + av.uteis.length + ' dias úteis)'} · planilha: ${esc3(P.arq || '')}</div>${aviso}
+      <div style="font-size:12px;color:var(--cor-texto-secundario);margin-bottom:8px;">Semana de ${br(fSem)} a ${br(semFim)} · ${fechada ? 'semana fechada' : 'dados completos até ' + br(av.corte) + ' (' + av.passados + ' de ' + av.uteis.length + ' dias úteis)'} · base: ${esc3(P.arq || '')} · ${P.lojas.length} loja(s) com cota, de ${P.total} vistas nos dados</div>${aviso}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
         <select id="al-sem" style="padding:8px;border:1px solid #CCC;border-radius:6px;font-size:13px;">${semanas.slice().reverse().map(s => `<option value="${s}" ${s === fSem ? 'selected' : ''}>Semana de ${br(s)} a ${br(addD(s, 5))}</option>`).join('')}</select>
         <select id="al-sit" style="padding:8px;border:1px solid #CCC;border-radius:6px;font-size:13px;"><option value="alerta" ${fSit === 'alerta' ? 'selected' : ''}>Críticas e atrasadas</option><option value="critica" ${fSit === 'critica' ? 'selected' : ''}>Só críticas</option><option value="atrasada" ${fSit === 'atrasada' ? 'selected' : ''}>Só atrasadas</option><option value="ok" ${fSit === 'ok' ? 'selected' : ''}>Em dia</option><option value="todas" ${fSit === 'todas' ? 'selected' : ''}>Todas</option></select>
