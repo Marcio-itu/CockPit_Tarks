@@ -7397,7 +7397,7 @@
     if (t.tHead) t.tHead.style.position = 'static'; // os próprios th ficam fixos (senão a 1ª coluna passa por cima do cabeçalho)
     const dual = !!t.dataset.dual, w0 = dual && t.rows[0] ? t.rows[0].cells[0].offsetWidth : 0;
     cab.forEach(tr => [...tr.cells].forEach((c, i) => { if (dual && i === 1) c.style.left = w0 + 'px'; c.style.position = 'sticky'; c.style.top = '0'; c.style.zIndex = i === 0 ? '4' : '3'; if (i === 0) c.style.left = '0'; c.style.background = fundo(c, '#F8F9FA'); }));
-    rows.forEach(tr => { if (cab.includes(tr)) return; const c = tr.cells[0]; if (!c || c.colSpan > 1) return; if (dual) { const lj = c.rowSpan > 1, tp = lj ? tr.cells[1] : c; if (tp) { tp.style.position = 'sticky'; tp.style.left = w0 + 'px'; tp.style.zIndex = '1'; tp.style.boxShadow = '1px 0 0 #DDE7E0'; } if (!lj) return; } c.style.position = 'sticky'; c.style.left = '0'; c.style.zIndex = '1'; c.style.background = fundo(c, '#fff'); c.style.boxShadow = '1px 0 0 #DDE7E0'; });
+    rows.forEach(tr => { if (cab.includes(tr)) return; const c = tr.cells[0]; if (!c || c.colSpan > 1) return; if (dual) { const lj = c.rowSpan > 1, tp = lj ? tr.cells[1] : c; if (tp) { tp.style.position = 'sticky'; tp.style.left = w0 + 'px'; tp.style.zIndex = '1'; tp.style.background = fundo(tp, '#fff'); tp.style.boxShadow = '1px 0 0 #DDE7E0'; } if (!lj) return; } c.style.position = 'sticky'; c.style.left = '0'; c.style.zIndex = '1'; c.style.background = fundo(c, '#fff'); c.style.boxShadow = '1px 0 0 #DDE7E0'; });
   }
   let agenda = 0;
   const roda = () => { agenda = 0; raiz.querySelectorAll('table').forEach(t => { try { congela(t); } catch (e) { /* ignora */ } }); };
