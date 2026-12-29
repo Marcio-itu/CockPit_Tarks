@@ -5369,25 +5369,29 @@
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, cellDates: true, defval: '' });
       let hi = -1; for (let i = 0; i < Math.min(rows.length, 6); i++) if ((rows[i] || []).filter(v => v instanceof Date).length >= 7) { hi = i; break; }
       if (hi < 0) { out.ignoradas.push(n.trim()); return; }
-      const cab = rows[hi + 1] || [], cl0 = cab.findIndex(v => /nome\s*da\s*loja/i.test(String(v))), cl = cl0 < 0 ? 0 : cl0;
+      // cabeçalho: as colunas (loja, promotor, meta, mercado) podem estar na linha das datas ou na seguinte
+      const cabs = [rows[hi + 1] || [], rows[hi] || []], achar = rx => { for (const c of cabs) { const x = c.findIndex(v => !(v instanceof Date) && rx.test(String(v).trim())); if (x >= 0) return x; } return -1; };
+      const cl0 = achar(/nome\s*da\s*loja/i), cl = cl0 < 0 ? 0 : cl0;
       const dcols = []; (rows[hi] || []).forEach((v, j) => { if (v instanceof Date) dcols.push([j, grpIso(v)]); });
-      const cp0 = cab.findIndex(v => /promotor/i.test(String(v))), cp = cp0 < 0 ? -1 : cp0; // coluna "Promotores" da planilha (quem a Pacto escalou)
-      const rn = n.replace(/\s+/g, ' ').trim(), rk = grpChaveAba(rn); let g = 0, s = 0, meta = 0, temMeta = false;
+      const cp = achar(/promotor/i); // coluna "Promotores" da planilha (quem a Pacto escalou)
+      const cmk = achar(/^(mercado|rede)$/i); // planilha única: a rede vem da coluna "Mercado" (em vez de uma aba por rede)
+      const rn0 = n.replace(/\s+/g, ' ').trim(), st = {};
       let cm = -1; for (const ri of [hi, hi + 1]) { (rows[ri] || []).forEach((v, j) => { if (cm < 0 && /^meta$/i.test(String(v).trim())) cm = j; }); }
       rows.slice(hi + 2).forEach(l => {
         const loja = String(l[cl] == null ? '' : l[cl]).replace(/\s+/g, ' ').trim(); if (!loja) return;
+        const rn = cmk >= 0 ? String(l[cmk] == null ? '' : l[cmk]).replace(/\s+/g, ' ').trim() : rn0; if (!rn) return;
+        const rk = grpChaveAba(rn), a = st[rn] || (st[rn] = { rk, g: 0, s: 0, meta: 0, temMeta: false });
         const prom = cp >= 0 ? String(l[cp] == null ? '' : l[cp]).replace(/\s+/g, ' ').trim() : '';
-        if (cm >= 0 && typeof l[cm] === 'number') { meta += l[cm]; temMeta = true; }
+        if (cm >= 0 && typeof l[cm] === 'number') { a.meta += l[cm]; a.temMeta = true; }
         dcols.forEach(([j, d]) => {
-          const v = l[j]; if (v === '' || v == null) return;
+          const v = l[j]; if (v === '' || v == null || !String(v).trim()) return;
           const cls = grpClasse(v), k = rk + '|' + loja + '|' + d;
-          if (cls === 'sistema') { out.sistema++; s++; return; }
+          if (cls === 'sistema') { out.sistema++; a.s++; return; }
           if (vistos.has(k)) return; vistos.add(k);
-          out.visitas.push(prom ? { r: rk, rn, l: loja, d, p: prom } : { r: rk, rn, l: loja, d }); g++;
+          out.visitas.push(prom ? { r: rk, rn, l: loja, d, p: prom } : { r: rk, rn, l: loja, d }); a.g++;
         });
       });
-      if (temMeta) out.metas[rk] = (out.metas[rk] || 0) + meta;
-      out.abas.push({ rn, g, s });
+      Object.keys(st).forEach(rn => { const a = st[rn]; if (a.temMeta) out.metas[a.rk] = (out.metas[a.rk] || 0) + a.meta; out.abas.push({ rn, g: a.g, s: a.s }); });
     });
     return out;
   }
@@ -7041,7 +7045,7 @@
     V.L = V.L.filter(l => SK.some(k => { const a = l.p[k.cod]; return a.i > 0 || a.f > 0 || a.g > 0; })).map(l => { let est = 0, g = 0, ib = 0, gs = 0; SK.forEach(k => { const a = l.p[k.cod]; est += a.i; g += a.g; ib += a.ib; gs += a.gs || 0; }); return Object.assign({}, l, { est, g, cob: gs > 0 && ib > 0 ? ib / gs : null }); });
     if (!V.L.length) return '';
     const covR = {}; SK.forEach(k => { let ib = 0, gs = 0; V.L.forEach(l => { const a = l.p[k.cod]; ib += a.ib; gs += a.gs || 0; }); covR[k.cod] = gs > 0 && ib > 0 ? ib / gs : null; });
-    const R = V.L.map(l => { let exc = 0; const pe = {}; SK.forEach(k => { const a = l.p[k.cod]; let e = 0; if (a.ib > 0 && covR[k.cod] != null) e = Math.max(a.ib - (a.gs || 0) * covR[k.cod], 0); pe[k.cod] = { e, sv: a.ib > 0 && !(a.g > 0), i: a.i, g: a.g, c: a.ib > 0 && a.gs > 0 ? a.ib / a.gs : null, med: a.i > 0 || a.f > 0 || a.g > 0 }; exc += e; }); return { l, exc, pe }; })
+    const R = V.L.map(l => { let exc = 0; const pe = {}; SK.forEach(k => { const a = l.p[k.cod]; let e = 0; if (a.ib > 0 && covR[k.cod] != null) e = Math.max(a.ib - (a.gs || 0) * covR[k.cod], 0); pe[k.cod] = { e, sv: a.ib > 0 && !(a.g > 0), i: a.f != null ? a.f : a.i, g: a.g, c: a.ib > 0 && a.gs > 0 ? a.ib / a.gs : null, med: a.i > 0 || a.f > 0 || a.g > 0 }; exc += e; }); return { l, exc, pe }; })
       .sort((a, b) => b.exc - a.exc || b.l.est - a.l.est || a.l.nome.localeCompare(b.l.nome));
     const n = R.length, excT = R.reduce((t, r) => t + r.exc, 0), estT = V.L.reduce((t, l) => t + l.est, 0), gT = V.L.reduce((t, l) => t + l.g, 0), conc = m => excT > 0 ? Math.round(R.slice(0, m).reduce((t, r) => t + r.exc, 0) / excT * 100) : 0;
     const mix = (t) => { const a = [214, 69, 65], b = [76, 175, 110]; return 'rgba(' + a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(',') + ',0.26)'; };
@@ -7051,7 +7055,7 @@
       const mid = 'vertical-align:middle;border-bottom:1px solid rgba(0,0,0,.18);', lab = 'text-align:left;font-size:8px;color:#555;font-weight:bold;white-space:nowrap;';
       const c1 = SK.map(k => { const x = r.pe[k.cod]; return `<td style="font-weight:bold;">${x.med ? nf(fd(x.i)) : '–'}</td>`; }).join('');
       const c2 = SK.map(k => { const x = r.pe[k.cod]; return `<td style="border-bottom:1px solid rgba(0,0,0,.18);color:#444;${x.sv ? 'text-decoration:underline;' : ''}">${x.c != null ? Math.round(x.c) : (x.i > 0 ? 'sem giro' : '–')}</td>`; }).join('');
-      return `<tbody style="page-break-inside:avoid;"><tr style="background:${bg};"><td rowspan="2" style="text-align:center;${mid}">${i + 1}</td><td rowspan="2" style="text-align:left;font-weight:bold;${mid}">${esc2(l.nome)}</td><td rowspan="2" style="${mid}">${nf(fd(l.est))}</td><td rowspan="2" style="${mid}">${nf(fd(l.g))}</td><td rowspan="2" style="font-weight:bold;${mid}">${cobL}</td><td style="${lab}">Estoque:</td>${c1}</tr><tr style="background:${bg};"><td style="${lab}border-bottom:1px solid rgba(0,0,0,.18);">Cobertura sem:</td>${c2}</tr></tbody>`; }).join('');
+      return `<tbody style="page-break-inside:avoid;"><tr style="background:${bg};"><td rowspan="2" style="text-align:center;${mid}">${i + 1}</td><td rowspan="2" style="text-align:left;font-weight:bold;${mid}">${esc2(l.nome)}</td><td rowspan="2" style="${mid}">${nf(fd(l.est))}</td><td rowspan="2" style="${mid}">${nf(fd(l.g))}</td><td rowspan="2" style="font-weight:bold;${mid}">${cobL}</td><td style="${lab}">Estoque atual:</td>${c1}</tr><tr style="background:${bg};"><td style="${lab}border-bottom:1px solid rgba(0,0,0,.18);">Cobertura sem:</td>${c2}</tr></tbody>`; }).join('');
     const cabP = SK.map(k => th(esc2(k.nome))).join('');
     const per = (typeof promoPerTxt === 'function' ? promoPerTxt() : '');
     return `<!doctype html><html><head><meta charset="utf-8"><title>${esc2(cfg.titulo)}${opt.rotulo ? ' - ' + esc2(opt.rotulo) : ''} - prioridades</title><style>
@@ -7062,9 +7066,9 @@
       table{width:100%;border-collapse:collapse;font-size:10px;} td{padding:3px 6px;text-align:center;} thead{display:table-header-group;} tr{page-break-inside:avoid;}
       </style></head><body><h1>${esc2(cfg.titulo)}${opt.rotulo ? ' · ' + esc2(opt.rotulo) : ''} · prioridades de trabalho para a agência</h1><div class="sub">${esc2(per)} · ${n} loja(s) · quantidades em fardos${cfg.nota ? ' · ' + esc2(cfg.nota) : ''}</div>
       <div class="kpi"><div><b>${nf(fd(estT))}</b><span>estoque inicial</span></div><div><b>${nf(fd(gT))}</b><span>vendido</span></div><div><b>${nf(fd(excT))}</b><span>excesso de estoque (${estT > 0 ? Math.round(excT / estT * 100) : 0}% do estoque)</span></div><div><b>${conc(10)}% · ${conc(20)}% · ${conc(30)}%</b><span>do excesso nas 10 · 20 · 30 primeiras lojas</span></div></div>
-      <div class="met"><b>Como ler.</b> Cada loja tem duas linhas por produto: <b>Estoque</b> (estoque inicial, em fardos) e <b>Cobertura sem</b> (quantas semanas esse estoque dura no ritmo de venda da loja; “sem giro” = tem estoque e não vendeu no período; “–” = produto não medido na loja). A ordem das lojas e a cor de fundo (vermelho = mais crítica, verde = menos) seguem o excesso de estoque: estoque inicial menos o que a loja venderia no ritmo normal da rede (venda semanal da loja × cobertura da rede naquele produto). Lojas com entrada de mercadoria no produto ficam fora da conta desse produto.</div>
+      <div class="met"><b>Como ler.</b> Cada loja tem duas linhas por produto: <b>Estoque atual</b> (última contagem do período, em fardos, igual ao da tabela do sistema) e <b>Cobertura sem</b> (estoque inicial do período ÷ venda semanal da loja; “sem giro” = tem estoque e não vendeu no período; “–” = produto não medido na loja). A ordem das lojas e a cor de fundo (vermelho = mais crítica, verde = menos) seguem o excesso de estoque: estoque inicial menos o que a loja venderia no ritmo normal da rede (venda semanal da loja × cobertura da rede naquele produto). Lojas com entrada de mercadoria no produto ficam fora da conta desse produto.</div>
       <div class="leg"><span>Mais crítica</span><i></i><span>menos crítica</span></div>
-      <table><thead><tr>${th('#')}${th('Loja', 'text-align:left;')}${th('Estoque')}${th('Vendido')}${th('Cobertura geral (sem.)')}${th('')}${cabP}</tr></thead>${linhas}</table></body></html>`;
+      <table><thead><tr>${th('#')}${th('Loja', 'text-align:left;')}${th('Estoque inicial')}${th('Vendido')}${th('Cobertura geral (sem.)')}${th('')}${cabP}</tr></thead>${linhas}</table></body></html>`;
   }
   function giroRelatorio(cfg, opt) {
     let h = giroRelatorioHTML(cfg, opt); if (h) {
