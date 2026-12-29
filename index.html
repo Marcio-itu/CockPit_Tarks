@@ -7010,7 +7010,8 @@
       // nome do arquivo ao salvar em PDF = título da página: 2026_Trade_Tenda_Prioridade de Trabalho_semana 4
       const rede = { carf: 'Carrefour', tend: 'Tenda', atac: 'Atacadão' }[cfg.id] || cfg.id, sab = promoSemSel && /^\d{4}-\d{2}-\d{2}$/.test(promoSemSel) ? promoSomaDias(promoSemSel, 5) : '';
       const ano = promoModo === 'semana' && sab ? sab.slice(0, 4) : String(promoMesAtivo() || '').slice(0, 4) || String(new Date().getFullYear());
-      const per = promoModo === 'semana' && sab ? 'semana ' + Math.ceil(+sab.slice(8, 10) / 7) : promoModo === 'mes' ? 'mês ' + String(promoMesAtivo() || '').slice(5, 7) : promoModo === 'dias' ? 'dias ' + promoDe + ' a ' + promoAte : 'acumulado';
+      const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'], nomeMes = iso => MESES[(+String(iso).slice(5, 7) || 1) - 1] || '';
+      const per = promoModo === 'semana' && sab ? 'semana ' + Math.ceil(+sab.slice(8, 10) / 7) + '_' + nomeMes(sab) : promoModo === 'mes' ? 'mês ' + String(promoMesAtivo() || '').slice(5, 7) + '_' + nomeMes(promoMesAtivo() + '-01') : promoModo === 'dias' ? 'dias ' + promoDe + ' a ' + promoAte : 'acumulado';
       const nome = (ano + '_Trade_' + rede + '_Prioridade de Trabalho' + (opt && opt.rotulo ? ' ' + opt.rotulo : '') + '_' + per).replace(/[\\/:*?"<>|]/g, '-').replace(/&/g, 'e');
       h = h.replace(/<title>[^<]*<\/title>/, '<title>' + nome + '</title>');
     }
