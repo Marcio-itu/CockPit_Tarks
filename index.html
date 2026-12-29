@@ -6955,7 +6955,7 @@
     Object.keys(I.lojas).forEach(sig => {
       if (!F.lojas[sig]) { nSoLoja++; return; }
       const o = lojas[sig] = { sig, nome: I.lojas[sig].n, rede: I.lojas[sig].r, p: {} };
-      SKUS.forEach(k => { const i = I.lojas[sig].q[k.cod], f = F.lojas[sig].q[k.cod]; if (i == null || f == null) { o.p[k.cod] = { g: 0, e: 0, i: 0, f: 0 }; return; } o.p[k.cod] = f > i ? { g: 0, e: f - i, i, f } : { g: i - f, e: 0, i, f }; });
+      SKUS.forEach(k => { const i = I.lojas[sig].q[k.cod], f = F.lojas[sig].q[k.cod]; if (i == null || f == null) { o.p[k.cod] = { g: 0, e: 0, i: 0, f: 0 }; return; } o.p[k.cod] = f > i ? { g: 0, e: f - i, i, f, m: 1 } : { g: i - f, e: 0, i, f, m: 1 }; });
     });
     Object.keys(F.lojas).forEach(sig => { if (!I.lojas[sig]) nSoLoja++; });
     return { W, lojas, nSoLoja, dI: I.arq, dF: F.arq };
@@ -6976,6 +6976,7 @@
       const o = lj[l.sig] = lj[l.sig] || { sig: l.sig, nome: l.nome, rede: l.rede, p: {}, gg: {} }, ns0 = l.nSem || p.nSem || 1;
       SKUS.forEach(k => {
         const q = l.p[k.cod], a = o.p[k.cod] = o.p[k.cod] || { g: 0, e: 0, i: 0, ib: 0 };
+        if (q.m) a.m = 1;
         a.g += q.g; a.e += q.e; a.i += q.i; T[k.cod].g += q.g; T[k.cod].i += q.i; a.gs = (a.gs || 0) + q.g / ns0;
         { const gid = giroGrupoDe(k.fam); if (gid) { const G = o.gg[gid] = o.gg[gid] || { ib: 0, gs: 0 }; if (!(q.e > 0)) G.ib += q.i; G.gs += q.g / ns0; } } // cobertura por grupo
         if (q.i || q.f || q.g || q.e) a.f = q.f; // estoque atual = final da contagem mais recente em que a loja/produto foi medido
@@ -7042,9 +7043,14 @@
     opt = opt || {}; const V = Object.assign({}, cfg.visao()); if (!V.ps.length) return '';
     const SK = cfg.skus.filter(k => !opt.fams || opt.fams.includes(k.fam)).sort((a, b) => GIRO_ORDEM.indexOf(a.fam) - GIRO_ORDEM.indexOf(b.fam)), fd = u => Math.round(u / CARF_FARDO), nf = n => Number(n).toLocaleString('pt-BR');
     if (!SK.length) return '';
+    // Blocos à parte: (a) provável ruptura = produto que tinha estoque/venda e terminou o período zerado; (b) lojas medidas que ficaram sem estoque e sem venda em todos os produtos.
+    const rupt = [], semT = [];
+    V.L.forEach(l => { let med = 0, ativo = 0; SK.forEach(k => { const a = l.p[k.cod]; if (!a.m) return; med++; if (a.i > 0 || a.f > 0 || a.g > 0 || a.e > 0) ativo++; if (a.f === 0 && (a.i > 0 || a.g > 0 || a.e > 0)) rupt.push({ l, k, a }); });
+      if (med > 0 && ativo === 0) semT.push({ l, med }); });
+    rupt.sort((x, y) => y.a.g - x.a.g || x.l.nome.localeCompare(y.l.nome) || GIRO_ORDEM.indexOf(x.k.fam) - GIRO_ORDEM.indexOf(y.k.fam)); semT.sort((x, y) => x.l.nome.localeCompare(y.l.nome));
     // recorte do relatório: lojas que têm algum estoque/medida nos produtos escolhidos; estoque, vendido e cobertura só desses produtos
     V.L = V.L.filter(l => SK.some(k => { const a = l.p[k.cod]; return a.i > 0 || a.f > 0 || a.g > 0; })).map(l => { let est = 0, g = 0, ib = 0, gs = 0; SK.forEach(k => { const a = l.p[k.cod]; est += a.i; g += a.g; ib += a.ib; gs += a.gs || 0; }); return Object.assign({}, l, { est, g, cob: gs > 0 && ib > 0 ? ib / gs : null }); });
-    if (!V.L.length) return '';
+    if (!V.L.length && !rupt.length && !semT.length) return '';
     const covR = {}; SK.forEach(k => { let ib = 0, gs = 0; V.L.forEach(l => { const a = l.p[k.cod]; ib += a.ib; gs += a.gs || 0; }); covR[k.cod] = gs > 0 && ib > 0 ? ib / gs : null; });
     const R = V.L.map(l => { let exc = 0; const pe = {}; SK.forEach(k => { const a = l.p[k.cod]; let e = 0; if (a.ib > 0 && covR[k.cod] != null) e = Math.max(a.ib - (a.gs || 0) * covR[k.cod], 0); pe[k.cod] = { e, sv: a.ib > 0 && !(a.g > 0), i: a.f != null ? a.f : a.i, g: a.g, c: a.ib > 0 && a.gs > 0 ? a.ib / a.gs : null, med: a.i > 0 || a.f > 0 || a.g > 0 }; exc += e; }); return { l, exc, pe }; })
       .sort((a, b) => b.exc - a.exc || b.l.est - a.l.est || a.l.nome.localeCompare(b.l.nome));
@@ -7057,19 +7063,28 @@
       const c1 = SK.map(k => { const x = r.pe[k.cod]; return `<td style="font-weight:bold;">${x.med ? nf(fd(x.i)) : '–'}</td>`; }).join('');
       const c2 = SK.map(k => { const x = r.pe[k.cod]; return `<td style="border-bottom:1px solid rgba(0,0,0,.18);color:#444;${x.sv ? 'text-decoration:underline;' : ''}">${x.c != null ? Math.round(x.c) + ' sem.' : (x.i > 0 ? 'sem giro' : '–')}</td>`; }).join('');
       return `<tbody style="page-break-inside:avoid;"><tr style="background:${bg};"><td rowspan="2" style="text-align:center;${mid}">${i + 1}</td><td rowspan="2" style="text-align:left;font-weight:bold;${mid}">${esc2(l.nome)}</td><td rowspan="2" style="${mid}">${nf(fd(l.est))}</td><td rowspan="2" style="${mid}">${nf(fd(l.g))}</td><td rowspan="2" style="font-weight:bold;${mid}">${cobL}</td><td style="${lab}">Estoque atual:</td>${c1}</tr><tr style="background:${bg};"><td style="${lab}border-bottom:1px solid rgba(0,0,0,.18);">Cobertura sem:</td>${c2}</tr></tbody>`; }).join('');
-    const cabP = SK.map(k => th(esc2(k.nome))).join('');
     const per = (typeof promoPerTxt === 'function' ? promoPerTxt() : '');
+    const thB = (t, st, cor) => `<th style="padding:5px 6px;font-size:9px;text-transform:uppercase;text-align:center;border-bottom:2px solid ${cor};color:${cor};${st || ''}">${t}</th>`;
+    const blocoRupt = rupt.length ? `<div style="page-break-before:always;"></div><h2 style="font-size:16px;margin:0 0 2px;color:#B35A00;">Provável ruptura · produtos que terminaram o período zerados</h2>
+      <div class="sub">${esc2(per)} · ${new Set(rupt.map(r => r.l.sig)).size} loja(s) · ${rupt.length} produto(s) · quantidades em fardos</div>
+      <div class="met" style="border-left-color:#B35A00;"><b>Como ler.</b> A loja tinha estoque (ou vendia) do produto e a última contagem do período marca zero. É <b>provável</b> ruptura, não confirmada: a contagem é de um dia e o produto pode ter sido reposto depois. Prioridade: verificar na loja e repor primeiro os produtos com maior venda no período.</div>
+      <table><thead><tr>${thB('#', '', '#B35A00')}${thB('Loja', 'text-align:left;', '#B35A00')}${thB('Produto', 'text-align:left;', '#B35A00')}${thB('Estoque inicial', '', '#B35A00')}${thB('Vendido no período', '', '#B35A00')}${thB('Estoque final', '', '#B35A00')}</tr></thead><tbody>${rupt.map((r, i) => `<tr style="background:${i % 2 ? '#FFF4E8' : '#FCE8D2'};"><td>${i + 1}</td><td style="text-align:left;font-weight:bold;">${esc2(r.l.nome)}</td><td style="text-align:left;">${esc2(r.k.nome)}</td><td>${nf(fd(r.a.i))}</td><td style="font-weight:bold;">${nf(fd(r.a.g))}</td><td style="font-weight:bold;color:#B03A2E;">0</td></tr>`).join('')}</tbody></table>` : '';
+    const blocoSem = semT.length ? `<div style="page-break-before:always;"></div><h2 style="font-size:16px;margin:0 0 2px;color:#5F6B73;">Lojas sem estoque e sem transação no período</h2>
+      <div class="sub">${esc2(per)} · ${semT.length} loja(s) · estoque zero nas duas contagens e nenhuma venda</div>
+      <div class="met" style="border-left-color:#5F6B73;"><b>Como ler.</b> Estas lojas aparecem no relatório de estoque, mas todos os produtos medidos estão zerados no início e no fim do período, sem nenhuma venda. É outro assunto que a ruptura: pode ser produto não cadastrado ou não fornecido à loja, loja fechada ou sem pedido. Prioridade: confirmar a situação da loja com o comercial antes de cobrar a agência.</div>
+      <table><thead><tr>${thB('#', '', '#5F6B73')}${thB('Loja', 'text-align:left;', '#5F6B73')}${thB('Produtos medidos', '', '#5F6B73')}${thB('Situação', 'text-align:left;', '#5F6B73')}</tr></thead><tbody>${semT.map((r, i) => `<tr style="background:${i % 2 ? '#F4F5F6' : '#E9ECEE'};"><td>${i + 1}</td><td style="text-align:left;font-weight:bold;">${esc2(r.l.nome)}</td><td>${r.med}</td><td style="text-align:left;">Estoque zero nas duas contagens, sem venda</td></tr>`).join('')}</tbody></table>` : '';
+    const cabP = SK.map(k => th(esc2(k.nome))).join('');
     return `<!doctype html><html><head><meta charset="utf-8"><title>${esc2(cfg.titulo)}${opt.rotulo ? ' - ' + esc2(opt.rotulo) : ''} - prioridades</title><style>
       @page{size:A4 landscape;margin:10mm;} *{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box;}
       body{font-family:Arial,Helvetica,sans-serif;color:#222;margin:0;} h1{font-size:18px;margin:0 0 2px;color:#1F6B43;} .sub{font-size:11px;color:#555;margin-bottom:8px;}
       .kpi{display:flex;gap:10px;margin:8px 0;} .kpi div{flex:1;border:1px solid #DDE7E0;border-radius:6px;padding:6px 10px;} .kpi b{display:block;font-size:17px;color:#1F6B43;} .kpi span{font-size:9px;color:#666;text-transform:uppercase;}
       .met{font-size:10px;line-height:1.45;color:#333;border-left:3px solid #1F6B43;padding:2px 8px;margin:8px 0;} .leg{display:flex;align-items:center;gap:8px;font-size:10px;margin:6px 0;} .leg i{display:inline-block;width:220px;height:10px;border-radius:5px;background:linear-gradient(90deg,rgba(214,69,65,.5),rgba(76,175,110,.5));}
       table{width:100%;border-collapse:collapse;font-size:10px;} td{padding:3px 6px;text-align:center;} thead{display:table-header-group;} tr{page-break-inside:avoid;}
-      </style></head><body><h1>${esc2(cfg.titulo)}${opt.rotulo ? ' · ' + esc2(opt.rotulo) : ''} · prioridades de trabalho para a agência</h1><div class="sub">${esc2(per)} · ${n} loja(s) · quantidades em fardos${cfg.nota ? ' · ' + esc2(cfg.nota) : ''}</div>
+      </style></head><body><h1>${esc2(cfg.titulo)}${opt.rotulo ? ' · ' + esc2(opt.rotulo) : ''} · prioridades de trabalho para a agência</h1><div class="sub">${esc2(per)} · ${n} loja(s) no ranking${rupt.length ? ' · ' + new Set(rupt.map(r => r.l.sig)).size + ' com provável ruptura (ao final)' : ''}${semT.length ? ' · ' + semT.length + ' sem estoque e sem transação (ao final)' : ''} · quantidades em fardos${cfg.nota ? ' · ' + esc2(cfg.nota) : ''}</div>
       <div class="kpi"><div><b>${nf(fd(estT))}</b><span>estoque inicial</span></div><div><b>${nf(fd(gT))}</b><span>vendido</span></div><div><b>${nf(fd(excT))}</b><span>excesso de estoque (${estT > 0 ? Math.round(excT / estT * 100) : 0}% do estoque)</span></div><div><b>${conc(10)}% · ${conc(20)}% · ${conc(30)}%</b><span>do excesso nas 10 · 20 · 30 primeiras lojas</span></div></div>
       <div class="met"><b>Como ler.</b> Cada loja tem duas linhas por produto: <b>Estoque atual</b> (última contagem do período, em fardos, igual ao da tabela do sistema) e <b>Cobertura sem</b> (estoque inicial do período ÷ venda semanal da loja; “sem giro” = tem estoque e não vendeu no período; “–” = produto não medido na loja). A ordem das lojas e a cor de fundo (vermelho = mais crítica, verde = menos) seguem o excesso de estoque: estoque inicial menos o que a loja venderia no ritmo normal da rede (venda semanal da loja × cobertura da rede naquele produto). Lojas com entrada de mercadoria no produto ficam fora da conta desse produto.</div>
       <div class="leg"><span>Mais crítica</span><i></i><span>menos crítica</span></div>
-      <table><thead><tr>${th('#')}${th('Loja', 'text-align:left;')}${th('Estoque inicial')}${th('Vendido')}${th('Cobertura geral (sem.)')}${th('')}${cabP}</tr></thead>${linhas}</table></body></html>`;
+      <table><thead><tr>${th('#')}${th('Loja', 'text-align:left;')}${th('Estoque inicial')}${th('Vendido')}${th('Cobertura geral (sem.)')}${th('')}${cabP}</tr></thead>${linhas}</table>${blocoRupt}${blocoSem}</body></html>`;
   }
   function giroRelatorio(cfg, opt) {
     let h = giroRelatorioHTML(cfg, opt); if (h) {
@@ -7157,7 +7172,7 @@
         const P = mapa[slot] = mapa[slot] || { W: slot, slot, nSem: 1, lojas: {}, nSoLoja: 0, dA: A.data, dB: B.data };
         P.nSem = Math.max(P.nSem, nSem); if (A.data < P.dA) P.dA = A.data; if (B.data > P.dB) P.dB = B.data;
         const o = P.lojas[cod] = { sig: cod, nome: tendNome(cod), rede: '', nSem, p: {} };
-        TEND_SKUS.forEach(k => { const qa = A.q[k.cod], qf = B.q[k.cod]; if (qa == null || qf == null) { o.p[k.cod] = { g: 0, e: 0, i: 0, f: 0 }; return; } /* sem linha em uma das contagens = não medido, não é estoque 0 */ o.p[k.cod] = qf > qa ? { g: 0, e: qf - qa, i: qa, f: qf } : { g: qa - qf, e: 0, i: qa, f: qf }; });
+        TEND_SKUS.forEach(k => { const qa = A.q[k.cod], qf = B.q[k.cod]; if (qa == null || qf == null) { o.p[k.cod] = { g: 0, e: 0, i: 0, f: 0 }; return; } /* sem linha em uma das contagens = não medido, não é estoque 0 */ o.p[k.cod] = qf > qa ? { g: 0, e: qf - qa, i: qa, f: qf, m: 1 } : { g: qa - qf, e: 0, i: qa, f: qf, m: 1 }; });
       }
     });
     return Object.values(mapa).map(p => Object.assign(p, { nSoLoja }));
@@ -7171,7 +7186,7 @@
       let p = por[c.slot]; if (!p) { p = por[c.slot] = { W: c.slot, slot: c.slot, nSem: c.nSem, lojas: {}, nSoLoja: 0, dA: c.dA, dB: c.dB, hist: true }; base.push(p); }
       let o = p.lojas[cod]; if (!o) o = p.lojas[cod] = { sig: cod, nome: tendNome(cod), rede: '', p: {} }; o.nSem = c.nSem;
       TEND_SKUS.forEach(k => { if (!o.p[k.cod]) o.p[k.cod] = { g: 0, e: 0, i: 0, f: 0 }; });
-      [['269', '1000159'], ['350', '1000121']].forEach(([k, m]) => { const q = c.prod[k]; o.p[m] = q && q.st === 'ok' && q.v != null ? { g: q.v * CARF_FARDO, e: 0, i: q.ini * CARF_FARDO, f: q.fim * CARF_FARDO } : q && q.st === 'pend' && q.ini != null && q.fim != null ? { g: 0, e: (q.fim - q.ini) * CARF_FARDO, i: q.ini * CARF_FARDO, f: q.fim * CARF_FARDO } : { g: 0, e: 0, i: 0, f: 0 }; });
+      [['269', '1000159'], ['350', '1000121']].forEach(([k, m]) => { const q = c.prod[k]; o.p[m] = q && q.st === 'ok' && q.v != null ? { g: q.v * CARF_FARDO, e: 0, i: q.ini * CARF_FARDO, f: q.fim * CARF_FARDO, m: 1 } : q && q.st === 'pend' && q.ini != null && q.fim != null ? { g: 0, e: (q.fim - q.ini) * CARF_FARDO, i: q.ini * CARF_FARDO, f: q.fim * CARF_FARDO, m: 1 } : { g: 0, e: 0, i: 0, f: 0 }; });
     });
     return base.sort((a, b) => a.slot.localeCompare(b.slot));
   }
