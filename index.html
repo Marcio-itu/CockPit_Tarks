@@ -6825,8 +6825,8 @@
   // Limites de ruptura por rede (planilha Ruptura_por_rede preenchida): a loja entra em ruptura quando o estoque do produto é IGUAL OU MENOR que o número, em fardos. 0 = só estoque zerado.
   window.RUPT_LIM = {"atac": {"1556": 80, "15909": 80, "1557": 50, "15952": 50, "15908": 30, "11220": 45}, "tend": {"940953": 80, "1000075": 80, "948315": 80, "948358": 80, "946114": 100, "1000090": 50, "1000159": 50, "1000121": 50}, "carf": {"4019768": 40, "5949548": 40, "4019806": 40, "5946751": 20}};
   window.ruptLim = (rede, cod) => { const v = window.RUPT_LIM && window.RUPT_LIM[rede] && window.RUPT_LIM[rede][cod]; return v > 0 ? v : 0; };
-  // true se o produto está em ruptura: zerado (com histórico) ou, quando há limite, estoque final <= limite em fardos
-  window.emRuptura = (rede, cod, f, tinhaHist, fd) => { if (f == null) return false; const lim = window.ruptLim(rede, cod); return f === 0 ? !!tinhaHist : (lim > 0 && f > 0 && fd(f) <= lim); };
+  // true se o produto está em ruptura: zerado (com histórico) ou, quando há limite, estoque final <= limite em fardos E a loja vendeu o produto no período (sem venda = parado, não é ruptura)
+  window.emRuptura = (rede, cod, f, tinhaHist, fd, g) => { if (f == null) return false; const lim = window.ruptLim(rede, cod); return f === 0 ? !!tinhaHist : (lim > 0 && f > 0 && fd(f) <= lim && g > 0); };
   const CARF_SKUS = [{ cod: '4019768', nome: 'Tubaína 2 L', fam: 'tub2' }, { cod: '5949548', nome: 'Tubaína Zero 2 L', fam: 'zero2' }, { cod: '4019806', nome: 'Guaraná 2 L', fam: 'gua2' }, { cod: '5946751', nome: 'Frutarks 1,5 L', fam: 'frut' }];
   // Catálogo único dos quadrados: todas as redes mostram os mesmos produtos, na mesma posição; o que a rede não trabalha fica cinza.
   const GIRO_CATALOGO = [{ fam: 'tub2', nome: 'Tubaína 2 L' }, { fam: 'zero2', nome: 'Tubaína Zero 2 L' }, { fam: 'gua2', nome: 'Guaraná 2 L' }, { fam: 'maca2', nome: 'Tubaína Maçã 2 L' }, { fam: 'tub200', nome: 'Tubaína 200 ml' }, { fam: 'zero200', nome: 'Tubaína Zero 200 ml' }, { fam: 'tub550', nome: 'Tubaína 550 ml' }, { fam: 'tubl350', nome: 'Tubaína lata 350 ml' }, { fam: 'tb269', nome: 'Tarks Beer 269 ml' }, { fam: 'tb350', nome: 'Tarks Beer 350 ml' }, { fam: 'frut', nome: 'Frutarks 1,5 L' }];
@@ -6974,7 +6974,7 @@
     if (!SK.length) return '';
     // Blocos à parte: (a) provável ruptura = produto que tinha estoque/venda e terminou o período zerado; (b) lojas medidas que ficaram sem estoque e sem venda em todos os produtos.
     const rupt = [], semT = [];
-    V.L.forEach(l => { let med = 0, ativo = 0; SK.forEach(k => { const a = l.p[k.cod]; if (!a.m) return; med++; if (a.i > 0 || a.f > 0 || a.g > 0 || a.e > 0) ativo++; if (window.emRuptura(cfg.id, k.cod, a.f, a.i > 0 || a.g > 0 || a.e > 0, fd)) rupt.push({ l, k, a }); });
+    V.L.forEach(l => { let med = 0, ativo = 0; SK.forEach(k => { const a = l.p[k.cod]; if (!a.m) return; med++; if (a.i > 0 || a.f > 0 || a.g > 0 || a.e > 0) ativo++; if (window.emRuptura(cfg.id, k.cod, a.f, a.i > 0 || a.g > 0 || a.e > 0, fd, a.g)) rupt.push({ l, k, a }); });
       if (med > 0 && ativo === 0) semT.push({ l, med }); });
     rupt.sort((x, y) => y.a.g - x.a.g || x.l.nome.localeCompare(y.l.nome) || GIRO_ORDEM.indexOf(x.k.fam) - GIRO_ORDEM.indexOf(y.k.fam)); semT.sort((x, y) => x.l.nome.localeCompare(y.l.nome));
     // recorte do relatório: lojas que têm algum estoque/medida nos produtos escolhidos; estoque, vendido e cobertura só desses produtos
@@ -7700,7 +7700,7 @@
     SK.forEach(k => {
       const a = L.p[k.cod]; if (!a || !a.m) return;
       const atual = a.f != null ? a.f : a.i;
-      if (window.emRuptura(red.id, k.cod, atual, a.i > 0 || a.g > 0 || a.e > 0, fd)) { rup.push(atual > 0 ? k.nome + ' – ' + nf(fd(atual)) + ' fardos (limite ' + window.ruptLim(red.id, k.cod) + ')' : k.nome); return; }
+      if (window.emRuptura(red.id, k.cod, atual, a.i > 0 || a.g > 0 || a.e > 0, fd, a.g)) { rup.push(atual > 0 ? k.nome + ' – ' + nf(fd(atual)) + ' fardos (limite ' + window.ruptLim(red.id, k.cod) + ')' : k.nome); return; }
       if (!(atual > 0)) { sem0.push(k.nome); return; }
       const c = a.ib > 0 && a.gs > 0 ? a.ib / a.gs : null;
       out.push('*' + k.nome + '*', 'Estoque: ' + nf(fd(atual)) + ' fardos', 'Cobertura: ' + (c != null ? (Math.round(c) < 1 ? '< 1 sem.' : Math.round(c) + ' sem.') : a.ib > 0 ? '🚨 sem giro' : 'entrada de mercadoria na semana'), '');
