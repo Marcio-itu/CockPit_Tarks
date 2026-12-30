@@ -119,6 +119,7 @@
   <button data-tela="auditoria">Auditoria</button>
   <button data-tela="promotores">Promotores</button>
   <button data-tela="alertas">Alertas</button>
+    <button data-tela="raiox">Raio-X</button>
   <button data-tela="contestacao">Contestação</button>
   <button data-tela="sistematica">Sistemática</button>
   <button data-tela="degustacoes">Ações promocionais</button>
@@ -140,6 +141,7 @@
   <div id="tela-auditoria" class="tela"><div class="card"><h2>Auditoria</h2><p>Drill-down por rede, loja e visita. (Em construção)</p></div></div>
   <div id="tela-promotores" class="tela"></div>
   <div id="tela-alertas" class="tela"></div>
+  <div id="tela-raiox" class="tela"></div>
   <div id="tela-contestacao" class="tela"></div>
   <div id="tela-sistematica" class="tela"></div>
   <div id="tela-degustacoes" class="tela"></div>
@@ -450,6 +452,7 @@
         ['Auditoria', 'Detalhe por rede, loja e visita, com a evidência de cada uma (arquivo, página, hora). Questões em aberto, fidelidade ao plano, lojas com excesso, lista das visitas sem comprovação e alertas de volume por promotor/dia.'],
         ['Promotores', 'Ranking de execuções por promotor, lido das legendas das fotos. Toque numa linha para ver dia a dia.'],
         ['Alertas', 'Compara as visitas feitas na semana (Books e WhatsApp já carregados) com a cota de cada loja, calculada pelo ritmo das últimas semanas. Atrasada = abaixo do ritmo, ainda dá tempo; Crítica = os dias restantes não bastam. Clique na loja para abrir a Sistemática. Domingo e feriado não contam.'],
+        ['Raio-X', 'Resumo de uma loja para copiar e colar no WhatsApp: estoque e cobertura de cada produto (como no PDF de prioridades), posição no ranking de excesso e visitas do mês com a regularidade. Escolha rede, semana e loja.'],
         ['Revisão', 'Fila de fotos que precisam de decisão humana. Cada decisão fica registrada.'],
         ['Relatório', 'Visão consolidada para impressão e exportação.'],
         ['Admin', 'Importação dos arquivos, processamento e publicação (somente operador).'],
@@ -3583,7 +3586,7 @@
         
         document.querySelectorAll('nav button[data-tela]').forEach(b => b.classList.remove('ativo'));
         document.querySelectorAll('.tela').forEach(t => t.classList.remove('ativa'));
-        if (nomeTela !== 'admin' && nomeTela !== 'config' && nomeTela !== 'revisao' && nomeTela !== 'contestacao' && nomeTela !== 'sistematica' && nomeTela !== 'degustacoes' && nomeTela !== 'associacao' && nomeTela !== 'alertas') atualizarBarraPeriodo(); else { const bp = document.getElementById('barra-periodo'); bp.dataset.disp = ''; document.getElementById('zona-mes').classList.remove('tem-per', 'aberta'); }
+        if (nomeTela !== 'admin' && nomeTela !== 'config' && nomeTela !== 'revisao' && nomeTela !== 'contestacao' && nomeTela !== 'sistematica' && nomeTela !== 'degustacoes' && nomeTela !== 'associacao' && nomeTela !== 'alertas' && nomeTela !== 'raiox') atualizarBarraPeriodo(); else { const bp = document.getElementById('barra-periodo'); bp.dataset.disp = ''; document.getElementById('zona-mes').classList.remove('tem-per', 'aberta'); }
         
         botao.classList.add('ativo');
         const telaAlvo = document.getElementById(`tela-${nomeTela}`);
@@ -3598,6 +3601,7 @@
         if (nomeTela === 'relatorio') renderizarRelatorio();
         if (nomeTela === 'promotores') renderizarPromotores();
         if (nomeTela === 'alertas') renderizarAlertas();
+    if (nomeTela === 'raiox') renderizarRaioX();
         if (nomeTela === 'contestacao') { renderizarContestacao(); montarContFech(); }
         if (nomeTela === 'sistematica') renderizarSistematica();
         if (nomeTela === 'degustacoes') renderizarDegustacoes();
@@ -7357,7 +7361,7 @@
   })();
   // Diagnóstico de velocidade (Admin): mede cada tela com os dados reais deste navegador.
   (function () {
-    const TELAS = [['Dashboard', 'renderizarDashboard'], ['Auditoria', 'renderizarAuditoria'], ['Promotores', 'renderizarPromotores'], ['Alertas', 'renderizarAlertas'], ['Contestação', 'renderizarContestacao'], ['Sistemática', 'renderizarSistematica'], ['Ações promocionais', 'renderizarDegustacoes'], ['Associação', 'renderizarAssociacao'], ['Revisão', 'renderizarRevisao'], ['Relatório', 'renderizarRelatorio'], ['Config', 'renderizarConfig']];
+    const TELAS = [['Dashboard', 'renderizarDashboard'], ['Auditoria', 'renderizarAuditoria'], ['Promotores', 'renderizarPromotores'], ['Alertas', 'renderizarAlertas'], ['Raio-X', 'renderizarRaioX'], ['Contestação', 'renderizarContestacao'], ['Sistemática', 'renderizarSistematica'], ['Ações promocionais', 'renderizarDegustacoes'], ['Associação', 'renderizarAssociacao'], ['Revisão', 'renderizarRevisao'], ['Relatório', 'renderizarRelatorio'], ['Config', 'renderizarConfig']];
     const esc2 = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
     function medir(el) {
       const linhas = [];
@@ -7518,6 +7522,7 @@
   }
   const chipSit = s => s === 'critica' ? '<span style="background:#FADBD8;color:#B03A2E;border:1px solid #E6B0AA;">Crítica</span>' : s === 'atrasada' ? '<span style="background:#FDEBD0;color:#B9770E;border:1px solid #F5CBA7;">Atrasada</span>' : '<span style="background:#E8F5E9;color:#1F6B43;border:1px solid #BFE3C9;">Em dia</span>';
 
+  window.alertasBase = { plano: montarPlano, hoje, seg, addD, dow };
   window.alertasResumo = function () { // para o selo da aba
     try { const P = montarPlano(); if (!P) return null; const sem = semanasDe(P); if (!sem.length) return null; const av = avaliar(P, semanaPadrao(P, sem)); return { crit: av.lojas.filter(x => x.sit === 'critica').length, atr: av.lojas.filter(x => x.sit === 'atrasada').length }; } catch (e) { return null; }
   };
@@ -7596,5 +7601,142 @@
 })();
 </script>
 <!-- ═══ FIM SUBBLOCO 24 ═══ -->
+<script>
+/* ═══ SUBBLOCO 25: RAIO-X DA LOJA — resumo pronto para copiar e colar no WhatsApp ═══
+   Uma loja, uma semana: estoque e cobertura por SKU (mesma conta do PDF de prioridades), posição no ranking de excesso e visitas do mês
+   (Books + WhatsApp). Regularidade: mês corrente, sem hoje e ontem (o promotor pode não ter subido as fotos). */
+(function () {
+  const REDES = [{ id: 'atac', nome: 'Atacadão', cfg: () => ATAC_CFG, chave: 'atacad' }, { id: 'tend', nome: 'Tenda', cfg: () => TEND_CFG, chave: 'tenda' }, { id: 'carf', nome: 'Carrefour', cfg: () => CARF_CFG, chave: 'carrefour' }];
+  const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const cmp = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const br = s => s.slice(8) + '/' + s.slice(5, 7), nf = n => Number(n).toLocaleString('pt-BR');
+  let sel = { rede: '', sem: '', loja: '', vloja: '' };
+
+  const bonito = n => { const t = String(n || '').trim(); if (/ - |\d{2,}|\|/.test(t) && t === t.toUpperCase()) return t; const peq = ['de', 'da', 'do', 'das', 'dos', 'e']; return t.toLowerCase().split(/\s+/).map((w, i) => peq.includes(w) && i ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(' '); };
+  // visão da rede numa semana (a visão do sistema lê as variáveis globais da tela de Ações Promocionais; restauro depois)
+  function visaoDaSemana(cfg, sem) {
+    const m0 = promoModo, s0 = promoSemSel;
+    try { promoModo = 'semana'; promoSemSel = sem; return cfg.visao(); } finally { promoModo = m0; promoSemSel = s0; }
+  }
+  function semanasDaRede(cfg) {
+    let ws = []; try { ws = promoSemanasTodas(); } catch (e) { ws = []; }
+    return ws.filter(w => { try { return visaoDaSemana(cfg, w).ps.some(p => (p.slot || p.W) === w); } catch (e) { return false; } });
+  }
+  const nomeSemana = sem => { const sab = promoSomaDias(sem, 5); return 'Semana ' + Math.ceil(+sab.slice(8, 10) / 7) + ', ' + MESES[+sab.slice(5, 7) - 1]; };
+
+  // posição no ranking de excesso — mesma conta do PDF de prioridades
+  function ranking(cfg, V, sig) {
+    const SK = cfg.skus, covR = {};
+    SK.forEach(k => { let ib = 0, gs = 0; V.L.forEach(l => { const a = l.p[k.cod]; ib += a.ib; gs += a.gs || 0; }); covR[k.cod] = gs > 0 && ib > 0 ? ib / gs : null; });
+    const R = V.L.filter(l => SK.some(k => { const a = l.p[k.cod]; return a.i > 0 || a.f > 0 || a.g > 0; })).map(l => {
+      let exc = 0, est = 0; SK.forEach(k => { const a = l.p[k.cod]; est += a.i; if (a.ib > 0 && covR[k.cod] != null) exc += Math.max(a.ib - (a.gs || 0) * covR[k.cod], 0); });
+      return { l, exc, est };
+    }).sort((x, y) => y.exc - x.exc || y.est - x.est || x.l.nome.localeCompare(y.l.nome));
+    const i = R.findIndex(r => r.l.sig === sig);
+    return { pos: i < 0 ? null : i + 1, n: R.length };
+  }
+
+  // loja do giro → loja das visitas (Books + WhatsApp)
+  function lojasVisitas(red) {
+    const P = window.alertasBase.plano(); if (!P) return { P: null, lojas: [] };
+    return { P, lojas: P.lojas.filter(l => cmp(l.rn).includes(red.chave)) };
+  }
+  function acharVisitas(red, nome, lojas) {
+    const c = cmp(nome); if (!c) return null;
+    let x = lojas.find(l => cmp(l.l) === c); if (x) return x;
+    x = lojas.find(l => c.length >= 4 && cmp(l.l).length >= 4 && (cmp(l.l).includes(c) || c.includes(cmp(l.l)))); return x || null;
+  }
+  function horaDaVisita(l, iso) { // só existe quando a visita tem foto nos Books
+    let h = ''; try { Object.keys(Estado.meses || {}).forEach(m => { if (m !== iso.slice(0, 7)) return; metricasBooks(m, true).execs.forEach(x => { if (x.d === iso && x.rk === l.r && cmp(x.loja) === cmp(l.l) && x.hora && x.hora > h) h = x.hora; }); }); } catch (e) { h = ''; }
+    return h ? h.slice(0, 2) + 'h' + h.slice(3, 5) : '';
+  }
+  // regularidade: mês corrente, do dia 1 até (hoje − 2 dias); semana em andamento conta só a parte da cota já vencida
+  function regularidade(l, P) {
+    const B = window.alertasBase, hj = B.hoje(), mes = hj.slice(0, 7), ini = mes + '-01';
+    let corte = B.addD(hj, -2); if (P.ate && P.ate < corte) corte = P.ate;
+    if (corte < ini) return { prev: 0, feitas: 0 };
+    const fer = new Set(); [+mes.slice(0, 4) - 1, +mes.slice(0, 4), +mes.slice(0, 4) + 1].forEach(a => { try { sistFeriados(a).forEach((n, d) => fer.add(d)); } catch (e) { /* ignora */ } });
+    let prev = 0, feitas = 0;
+    for (let sm = B.seg(ini); sm <= corte; sm = B.addD(sm, 7)) {
+      let U = 0, pas = 0, fe = 0, antes = 0;
+      for (let j = 0; j < 6; j++) { const d = B.addD(sm, j); if (fer.has(d)) continue; U++; if (d < ini) { antes++; continue; } if (d <= corte) { pas++; if (l.m[d]) fe++; } }
+      if (!U || !pas) continue;
+      const q = Math.min(l.f, U), fimCortado = B.addD(sm, 5) > corte;
+      const esp = fimCortado ? Math.floor(q * pas / U) : antes ? Math.ceil(q * pas / U) : q;
+      prev += esp; feitas += Math.min(fe, esp);
+    }
+    return { prev, feitas };
+  }
+
+  function montar() {
+    const red = REDES.find(r => r.id === sel.rede); if (!red || !sel.sem || !sel.loja) return '';
+    const cfg = red.cfg(), V = visaoDaSemana(cfg, sel.sem), L = V.L.find(l => l.sig === sel.loja); if (!L) return '';
+    const fd = u => Math.round(u / CARF_FARDO), SK = cfg.skus.slice().sort((a, b) => GIRO_ORDEM.indexOf(a.fam) - GIRO_ORDEM.indexOf(b.fam));
+    const out = [], rup = [], sem0 = [];
+    out.push('👉 *_' + red.nome + ' ' + bonito(L.nome) + ' | ' + nomeSemana(sel.sem) + '_*', '');
+    SK.forEach(k => {
+      const a = L.p[k.cod]; if (!a || !a.m) return;
+      const atual = a.f != null ? a.f : a.i;
+      if (atual === 0 && (a.i > 0 || a.g > 0 || a.e > 0)) { rup.push(k.nome); return; }
+      if (!(atual > 0)) { sem0.push(k.nome); return; }
+      const c = a.ib > 0 && a.gs > 0 ? a.ib / a.gs : null;
+      out.push(k.nome, 'Estoque: ' + nf(fd(atual)) + ' fardos', 'Cobertura: ' + (c != null ? (Math.round(c) < 1 ? '< 1 sem.' : Math.round(c) + ' sem.') : a.e > 0 ? 'entrada de mercadoria na semana' : 'sem giro'), '');
+    });
+    if (rup.length) { out.push('⚠️ *Provável ruptura*'); rup.forEach(n => out.push(n)); out.push(''); }
+    if (sem0.length) { out.push('🚫 *Sem estoque*'); sem0.forEach(n => out.push(n)); out.push(''); }
+    const rk = ranking(cfg, V, L.sig); if (rk.pos) out.push('Posição no ranking: ' + rk.pos + 'º de ' + rk.n + ' lojas (1º = maior excesso)', '');
+    out.push('Visitas dos promotores');
+    const { P, lojas } = lojasVisitas(red), vl = sel.vloja ? lojas.find(l => l.r + '|' + l.l === sel.vloja) : acharVisitas(red, L.nome, lojas);
+    if (!P) out.push('Total mês: sem dados de visitas carregados');
+    else if (!vl) out.push('Total mês: loja não encontrada nas visitas (escolha em "Loja nas visitas")');
+    else {
+      const B = window.alertasBase, mes = B.hoje().slice(0, 7), dias = Object.keys(vl.m).sort(), noMes = dias.filter(d => d.slice(0, 7) === mes), ult = dias[dias.length - 1];
+      out.push('Total mês: ' + noMes.length);
+      if (ult) { const h = vl.m[ult] === 'S' ? horaDaVisita(vl, ult) : ''; out.push('Última registrada: ' + br(ult) + (h ? ' às ' + h : '')); }
+      const rg = regularidade(vl, P);
+      if (rg.prev > 0) { const p = Math.round(rg.feitas / rg.prev * 100); out.push('Regularidade: ' + (p >= 90 ? '✅ regulares' : p >= 70 ? '⚠️ com falhas' : '🔴 irregulares') + ', ' + rg.feitas + ' de ' + rg.prev + ' visitas previstas (' + p + '%)'); }
+      else out.push('Regularidade: sem visitas previstas no período');
+    }
+    return out.join('\n').replace(/\n+$/, '');
+  }
+
+  window.renderizarRaioX = function () {
+    const c = document.getElementById('tela-raiox'); if (!c) return;
+    const redes = REDES.filter(r => { try { return r.cfg().temDados(); } catch (e) { return false; } });
+    if (!redes.length) { c.innerHTML = '<div class="card"><h2>Raio-X da loja</h2><p style="line-height:1.5;">Ainda não há estoque carregado (Atacadão, Tenda ou Carrefour). Importe as planilhas de estoque no Admin e volte aqui.</p></div>'; return; }
+    if (!redes.some(r => r.id === sel.rede)) sel = { rede: redes[0].id, sem: '', loja: '', vloja: '' };
+    const red = redes.find(r => r.id === sel.rede), cfg = red.cfg(), ws = semanasDaRede(cfg);
+    if (!ws.includes(sel.sem)) { sel.sem = ws[0] || ''; sel.loja = ''; }
+    let lojas = []; if (sel.sem) { try { lojas = visaoDaSemana(cfg, sel.sem).L.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')); } catch (e) { lojas = []; } }
+    if (!lojas.some(l => l.sig === sel.loja)) { sel.loja = lojas.length ? lojas[0].sig : ''; sel.vloja = ''; }
+    const VL = lojasVisitas(red).lojas.slice().sort((a, b) => a.l.localeCompare(b.l, 'pt-BR'));
+    const op = (v, t, s) => `<option value="${esc(v)}"${s ? ' selected' : ''}>${esc(t)}</option>`, S = 'padding:6px 8px;border:1px solid #C9D6CE;border-radius:6px;font-size:13px;max-width:100%;';
+    const txt = sel.loja ? montar() : '';
+    c.innerHTML = `<div class="card"><h2>Raio-X da loja</h2>
+      <p style="font-size:12px;color:#5A6B62;text-transform:none;margin:0 0 10px;">Escolha a rede, a semana e a loja. O texto sai pronto para colar no WhatsApp. Estoque e cobertura são os mesmos do PDF de prioridades; visitas vêm dos Books e do WhatsApp já carregados.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
+        <label style="font-size:12px;">Rede<br><select id="rx-rede" style="${S}">${redes.map(r => op(r.id, r.nome, r.id === sel.rede)).join('')}</select></label>
+        <label style="font-size:12px;">Semana<br><select id="rx-sem" style="${S}">${ws.map(w => op(w, nomeSemana(w), w === sel.sem)).join('')}</select></label>
+        <label style="font-size:12px;">Loja<br><select id="rx-loja" style="${S}">${lojas.map(l => op(l.sig, bonito(l.nome), l.sig === sel.loja)).join('')}</select></label>
+        <label style="font-size:12px;">Loja nas visitas<br><select id="rx-vloja" style="${S}">${op('', '(automático)', !sel.vloja)}${VL.map(l => op(l.r + '|' + l.l, l.l, sel.vloja === l.r + '|' + l.l)).join('')}</select></label>
+      </div>
+      <textarea id="rx-txt" rows="${Math.min(40, Math.max(10, (txt.match(/\n/g) || []).length + 2))}" style="width:100%;margin-top:12px;padding:10px;border:1px solid #C9D6CE;border-radius:6px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;box-sizing:border-box;">${esc(txt)}</textarea>
+      <div style="margin-top:8px;display:flex;gap:10px;align-items:center;"><button type="button" id="rx-copiar" style="border:1px solid #1F6B43;background:#1F6B43;color:#fff;border-radius:6px;padding:8px 16px;font-size:14px;cursor:pointer;">Copiar para o WhatsApp</button><span id="rx-msg" style="font-size:12px;color:#1F6B43;"></span></div>
+      <p style="font-size:11px;color:#5A6B62;text-transform:none;margin:10px 0 0;">Regularidade: visitas feitas ÷ previstas pela cota da loja, no mês corrente, sem contar hoje e ontem. ✅ 90% ou mais · ⚠️ de 70% a 89% · 🔴 abaixo de 70%. Você pode editar o texto antes de copiar.</p></div>`;
+    const on = (id, fn) => { const e = c.querySelector(id); if (e) e.onchange = fn; };
+    on('#rx-rede', function () { sel = { rede: this.value, sem: '', loja: '', vloja: '' }; window.renderizarRaioX(); });
+    on('#rx-sem', function () { sel.sem = this.value; window.renderizarRaioX(); });
+    on('#rx-loja', function () { sel.loja = this.value; sel.vloja = ''; window.renderizarRaioX(); });
+    on('#rx-vloja', function () { sel.vloja = this.value; window.renderizarRaioX(); });
+    const bt = c.querySelector('#rx-copiar'); if (bt) bt.onclick = () => {
+      const t = c.querySelector('#rx-txt'), m = c.querySelector('#rx-msg'), ok = () => { m.textContent = 'Copiado. É só colar no WhatsApp.'; };
+      const velho = () => { t.select(); try { document.execCommand('copy') ? ok() : (m.textContent = 'Não consegui copiar. Selecione o texto e use Ctrl+C.'); } catch (e) { m.textContent = 'Não consegui copiar. Selecione o texto e use Ctrl+C.'; } };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t.value).then(ok, velho); else velho();
+    };
+  };
+})();
+</script>
+<!-- ═══ FIM SUBBLOCO 25 ═══ -->
 </body>
 </html>
