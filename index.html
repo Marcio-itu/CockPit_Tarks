@@ -7681,10 +7681,10 @@
       if (atual === 0 && (a.i > 0 || a.g > 0 || a.e > 0)) { rup.push(k.nome); return; }
       if (!(atual > 0)) { sem0.push(k.nome); return; }
       const c = a.ib > 0 && a.gs > 0 ? a.ib / a.gs : null;
-      out.push(k.nome, 'Estoque: ' + nf(fd(atual)) + ' fardos', 'Cobertura: ' + (c != null ? (Math.round(c) < 1 ? '< 1 sem.' : Math.round(c) + ' sem.') : a.e > 0 ? 'entrada de mercadoria na semana' : 'sem giro'), '');
+      out.push('*' + k.nome + '*', 'Estoque: ' + nf(fd(atual)) + ' fardos', 'Cobertura: ' + (c != null ? (Math.round(c) < 1 ? '< 1 sem.' : Math.round(c) + ' sem.') : a.e > 0 ? 'entrada de mercadoria na semana' : '🚨 sem giro'), '');
     });
-    if (rup.length) { out.push('⚠️ *Provável ruptura*'); rup.forEach(n => out.push(n)); out.push(''); }
-    if (sem0.length) { out.push('🚫 *Sem estoque*'); sem0.forEach(n => out.push(n)); out.push(''); }
+    if (rup.length) { out.push('⚠️ *Provável ruptura*'); rup.forEach(n => out.push('*' + n + '*')); out.push(''); }
+    if (sem0.length) { out.push('🚫 *Sem estoque*'); sem0.forEach(n => out.push('*' + n + '*')); out.push(''); }
     const rk = ranking(cfg, V, L.sig); if (rk.pos) out.push('Posição no ranking', 'Venda na semana: ' + rk.posV + 'º de ' + rk.n + ' lojas com ' + nf(fd(L.g)) + (fd(L.g) === 1 ? ' fardo vendido' : ' fardos vendidos'), 'Excesso de estoque: ' + rk.pos + 'º de ' + rk.n + ' lojas', '');
     out.push('Visitas dos promotores');
     const { P, lojas } = lojasVisitas(red), vl = sel.vloja ? lojas.find(l => l.r + '|' + l.l === sel.vloja) : acharVisitas(red, L.nome, lojas);
