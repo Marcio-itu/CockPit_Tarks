@@ -6822,6 +6822,11 @@
   // Estoque do Carrefour (relatório da FAZLOG: ITEM, SITE_SIGLA, SITE_REDE, QTD_ESTQ_UNIDADE). Só estoque inicial e final: giro = inicial − final.
   // Loja/produto com estoque maior no final = entrada (↑): fica fora do giro. Guardado em Estado.promo.carf.snaps.
   const CARF_FARDO = 6;
+  // Limites de ruptura por rede (planilha Ruptura_por_rede preenchida): a loja entra em ruptura quando o estoque do produto é IGUAL OU MENOR que o número, em fardos. 0 = só estoque zerado.
+  window.RUPT_LIM = {"atac": {"1556": 80, "15909": 80, "1557": 50, "15952": 50, "15908": 30, "11220": 45}, "tend": {"940953": 80, "1000075": 80, "948315": 80, "948358": 80, "946114": 100, "1000090": 50, "1000159": 50, "1000121": 50}, "carf": {"4019768": 40, "5949548": 40, "4019806": 40, "5946751": 20}};
+  window.ruptLim = (rede, cod) => { const v = window.RUPT_LIM && window.RUPT_LIM[rede] && window.RUPT_LIM[rede][cod]; return v > 0 ? v : 0; };
+  // true se o produto está em ruptura: zerado (com histórico) ou, quando há limite, estoque final <= limite em fardos
+  window.emRuptura = (rede, cod, f, tinhaHist, fd) => { if (f == null) return false; const lim = window.ruptLim(rede, cod); return f === 0 ? !!tinhaHist : (lim > 0 && f > 0 && fd(f) <= lim); };
   const CARF_SKUS = [{ cod: '4019768', nome: 'Tubaína 2 L', fam: 'tub2' }, { cod: '5949548', nome: 'Tubaína Zero 2 L', fam: 'zero2' }, { cod: '4019806', nome: 'Guaraná 2 L', fam: 'gua2' }, { cod: '5946751', nome: 'Frutarks 1,5 L', fam: 'frut' }];
   // Catálogo único dos quadrados: todas as redes mostram os mesmos produtos, na mesma posição; o que a rede não trabalha fica cinza.
   const GIRO_CATALOGO = [{ fam: 'tub2', nome: 'Tubaína 2 L' }, { fam: 'zero2', nome: 'Tubaína Zero 2 L' }, { fam: 'gua2', nome: 'Guaraná 2 L' }, { fam: 'maca2', nome: 'Tubaína Maçã 2 L' }, { fam: 'tub200', nome: 'Tubaína 200 ml' }, { fam: 'zero200', nome: 'Tubaína Zero 200 ml' }, { fam: 'tub550', nome: 'Tubaína 550 ml' }, { fam: 'tubl350', nome: 'Tubaína lata 350 ml' }, { fam: 'tb269', nome: 'Tarks Beer 269 ml' }, { fam: 'tb350', nome: 'Tarks Beer 350 ml' }, { fam: 'frut', nome: 'Frutarks 1,5 L' }];
@@ -6969,7 +6974,7 @@
     if (!SK.length) return '';
     // Blocos à parte: (a) provável ruptura = produto que tinha estoque/venda e terminou o período zerado; (b) lojas medidas que ficaram sem estoque e sem venda em todos os produtos.
     const rupt = [], semT = [];
-    V.L.forEach(l => { let med = 0, ativo = 0; SK.forEach(k => { const a = l.p[k.cod]; if (!a.m) return; med++; if (a.i > 0 || a.f > 0 || a.g > 0 || a.e > 0) ativo++; if (a.f === 0 && (a.i > 0 || a.g > 0 || a.e > 0)) rupt.push({ l, k, a }); });
+    V.L.forEach(l => { let med = 0, ativo = 0; SK.forEach(k => { const a = l.p[k.cod]; if (!a.m) return; med++; if (a.i > 0 || a.f > 0 || a.g > 0 || a.e > 0) ativo++; if (window.emRuptura(cfg.id, k.cod, a.f, a.i > 0 || a.g > 0 || a.e > 0, fd)) rupt.push({ l, k, a }); });
       if (med > 0 && ativo === 0) semT.push({ l, med }); });
     rupt.sort((x, y) => y.a.g - x.a.g || x.l.nome.localeCompare(y.l.nome) || GIRO_ORDEM.indexOf(x.k.fam) - GIRO_ORDEM.indexOf(y.k.fam)); semT.sort((x, y) => x.l.nome.localeCompare(y.l.nome));
     // recorte do relatório: lojas que têm algum estoque/medida nos produtos escolhidos; estoque, vendido e cobertura só desses produtos
@@ -6992,10 +6997,10 @@
       return `<tbody style="page-break-inside:avoid;"><tr style="background:${bg};"><td rowspan="2" style="text-align:center;${mid}">${i + 1}</td><td rowspan="2" style="text-align:left;font-weight:bold;${mid}">${esc2(l.nome)}</td>${celVis(l)}<td rowspan="2" style="${mid}">${nf(fd(l.est))}</td><td rowspan="2" style="${mid}">${nf(fd(l.g))}</td><td rowspan="2" style="font-weight:bold;${mid}">${cobL}</td><td style="${lab}">Estoque atual:</td>${c1}</tr><tr style="background:${bg};"><td style="${lab}border-bottom:1px solid rgba(0,0,0,.18);">Cobertura sem:</td>${c2}</tr></tbody>`; }).join('');
     const per = (typeof promoPerTxt === 'function' ? promoPerTxt() : '');
     const thB = (t, st, cor) => `<th style="padding:5px 6px;font-size:9px;text-transform:uppercase;text-align:center;border-bottom:2px solid ${cor};color:${cor};${st || ''}">${t}</th>`;
-    const blocoRupt = rupt.length ? `<div style="page-break-before:always;"></div><h2 style="font-size:16px;margin:0 0 2px;color:#B35A00;">Provável ruptura · produtos que terminaram o período zerados</h2>
+    const blocoRupt = rupt.length ? `<div style="page-break-before:always;"></div><h2 style="font-size:16px;margin:0 0 2px;color:#B35A00;">Provável ruptura · produtos zerados ou abaixo do limite da rede</h2>
       <div class="sub">${esc2(per)} · ${new Set(rupt.map(r => r.l.sig)).size} loja(s) · ${rupt.length} produto(s) · quantidades em fardos</div>
-      <div class="met" style="border-left-color:#B35A00;"><b>Como ler.</b> A loja tinha estoque (ou vendia) do produto e a última contagem do período marca zero. É <b>provável</b> ruptura, não confirmada: a contagem é de um dia e o produto pode ter sido reposto depois. Prioridade: verificar na loja e repor primeiro os produtos com maior venda no período.</div>
-      <table><thead><tr>${thB('#', '', '#B35A00')}${thB('Loja', 'text-align:left;', '#B35A00')}${thB('Produto', 'text-align:left;', '#B35A00')}${thB('Estoque inicial', '', '#B35A00')}${thB('Vendido no período', '', '#B35A00')}${thB('Estoque final', '', '#B35A00')}</tr></thead><tbody>${rupt.map((r, i) => `<tr style="background:${i % 2 ? '#FFF4E8' : '#FCE8D2'};"><td>${i + 1}</td><td style="text-align:left;font-weight:bold;">${esc2(r.l.nome)}</td><td style="text-align:left;">${esc2(r.k.nome)}</td><td>${nf(fd(r.a.i))}</td><td style="font-weight:bold;">${nf(fd(r.a.g))}</td><td style="font-weight:bold;color:#B03A2E;">0</td></tr>`).join('')}</tbody></table>` : '';
+      <div class="met" style="border-left-color:#B35A00;"><b>Como ler.</b> A última contagem do período marca zero (a loja tinha estoque ou vendia o produto) ou um estoque igual ou menor que o <b>limite de ruptura definido para a rede</b> (coluna Limite). É <b>provável</b> ruptura, não confirmada: a contagem é de um dia e o produto pode ter sido reposto depois. Prioridade: verificar na loja e repor primeiro os produtos com maior venda no período.</div>
+      <table><thead><tr>${thB('#', '', '#B35A00')}${thB('Loja', 'text-align:left;', '#B35A00')}${thB('Produto', 'text-align:left;', '#B35A00')}${thB('Estoque inicial', '', '#B35A00')}${thB('Vendido no período', '', '#B35A00')}${thB('Estoque final', '', '#B35A00')}${thB('Limite da rede', '', '#B35A00')}</tr></thead><tbody>${rupt.map((r, i) => `<tr style="background:${i % 2 ? '#FFF4E8' : '#FCE8D2'};"><td>${i + 1}</td><td style="text-align:left;font-weight:bold;">${esc2(r.l.nome)}</td><td style="text-align:left;">${esc2(r.k.nome)}</td><td>${nf(fd(r.a.i))}</td><td style="font-weight:bold;">${nf(fd(r.a.g))}</td><td style="font-weight:bold;color:#B03A2E;">${nf(fd(r.a.f))}</td><td>${window.ruptLim(cfg.id, r.k.cod) > 0 ? '≤ ' + window.ruptLim(cfg.id, r.k.cod) : '0'}</td></tr>`).join('')}</tbody></table>` : '';
     const blocoSem = semT.length ? `<div style="page-break-before:always;"></div><h2 style="font-size:16px;margin:0 0 2px;color:#5F6B73;">Lojas sem estoque e sem transação no período</h2>
       <div class="sub">${esc2(per)} · ${semT.length} loja(s) · estoque zero nas duas contagens e nenhuma venda</div>
       <div class="met" style="border-left-color:#5F6B73;"><b>Como ler.</b> Estas lojas aparecem no relatório de estoque, mas todos os produtos medidos estão zerados no início e no fim do período, sem nenhuma venda. É outro assunto que a ruptura: pode ser produto não cadastrado ou não fornecido à loja, loja fechada ou sem pedido. Prioridade: confirmar a situação da loja com o comercial antes de cobrar a agência.</div>
@@ -7684,7 +7689,7 @@
     SK.forEach(k => {
       const a = L.p[k.cod]; if (!a || !a.m) return;
       const atual = a.f != null ? a.f : a.i;
-      if (atual === 0 && (a.i > 0 || a.g > 0 || a.e > 0)) { rup.push(k.nome); return; }
+      if (window.emRuptura(red.id, k.cod, atual, a.i > 0 || a.g > 0 || a.e > 0, fd)) { rup.push(atual > 0 ? k.nome + ' – ' + nf(fd(atual)) + ' fardos (limite ' + window.ruptLim(red.id, k.cod) + ')' : k.nome); return; }
       if (!(atual > 0)) { sem0.push(k.nome); return; }
       const c = a.ib > 0 && a.gs > 0 ? a.ib / a.gs : null;
       out.push('*' + k.nome + '*', 'Estoque: ' + nf(fd(atual)) + ' fardos', 'Cobertura: ' + (c != null ? (Math.round(c) < 1 ? '< 1 sem.' : Math.round(c) + ' sem.') : a.ib > 0 ? '🚨 sem giro' : 'entrada de mercadoria na semana'), '');
