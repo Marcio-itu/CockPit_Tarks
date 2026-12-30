@@ -7633,8 +7633,8 @@
       let exc = 0, est = 0; SK.forEach(k => { const a = l.p[k.cod]; est += a.i; if (a.ib > 0 && covR[k.cod] != null) exc += Math.max(a.ib - (a.gs || 0) * covR[k.cod], 0); });
       return { l, exc, est };
     }).sort((x, y) => y.exc - x.exc || y.est - x.est || x.l.nome.localeCompare(y.l.nome));
-    const i = R.findIndex(r => r.l.sig === sig);
-    return { pos: i < 0 ? null : i + 1, n: R.length };
+    const i = R.findIndex(r => r.l.sig === sig), V2 = R.slice().sort((x, y) => y.l.g - x.l.g || x.l.nome.localeCompare(y.l.nome)), iv = V2.findIndex(r => r.l.sig === sig);
+    return { pos: i < 0 ? null : i + 1, posV: iv < 0 ? null : iv + 1, n: R.length };
   }
 
   // loja do giro → loja das visitas (Books + WhatsApp)
@@ -7685,18 +7685,18 @@
     });
     if (rup.length) { out.push('⚠️ *Provável ruptura*'); rup.forEach(n => out.push(n)); out.push(''); }
     if (sem0.length) { out.push('🚫 *Sem estoque*'); sem0.forEach(n => out.push(n)); out.push(''); }
-    const rk = ranking(cfg, V, L.sig); if (rk.pos) out.push('Posição no ranking: ' + rk.pos + 'º de ' + rk.n + ' lojas (1º = maior excesso)', '');
+    const rk = ranking(cfg, V, L.sig); if (rk.pos) out.push('Posição no ranking', 'Venda na semana: ' + rk.posV + 'º de ' + rk.n + ' lojas com ' + nf(fd(L.g)) + (fd(L.g) === 1 ? ' fardo vendido' : ' fardos vendidos'), 'Excesso de estoque: ' + rk.pos + 'º de ' + rk.n + ' lojas', '');
     out.push('Visitas dos promotores');
     const { P, lojas } = lojasVisitas(red), vl = sel.vloja ? lojas.find(l => l.r + '|' + l.l === sel.vloja) : acharVisitas(red, L.nome, lojas);
     if (!P) out.push('Total mês: sem dados de visitas carregados');
     else if (!vl) out.push('Total mês: loja não encontrada nas visitas (escolha em "Loja nas visitas")');
     else {
       const B = window.alertasBase, mes = B.hoje().slice(0, 7), dias = Object.keys(vl.m).sort(), noMes = dias.filter(d => d.slice(0, 7) === mes), ult = dias[dias.length - 1];
-      out.push('Total mês: ' + noMes.length);
+      out.push('Total mês de ' + MESES[+mes.slice(5, 7) - 1] + ': ' + noMes.length);
       if (ult) { const h = vl.m[ult] === 'S' ? horaDaVisita(vl, ult) : ''; out.push('Última registrada: ' + br(ult) + (h ? ' às ' + h : '')); }
       const rg = regularidade(vl, P);
-      if (rg.prev > 0) { const p = Math.round(rg.feitas / rg.prev * 100); out.push('Regularidade: ' + (p >= 90 ? '✅ regulares' : p >= 70 ? '⚠️ com falhas' : '🔴 irregulares') + ', ' + rg.feitas + ' de ' + rg.prev + ' visitas previstas (' + p + '%)'); }
-      else out.push('Regularidade: sem visitas previstas no período');
+      if (rg.prev > 0) { const p = Math.round(rg.feitas / rg.prev * 100); out.push('Regularidade em ' + MESES[+mes.slice(5, 7) - 1] + ': ' + (p >= 90 ? '✅ regulares' : p >= 70 ? '⚠️ com falhas' : '🔴 irregulares') + ', ' + rg.feitas + ' de ' + rg.prev + ' visitas previstas (' + p + '%)'); }
+      else out.push('Regularidade em ' + MESES[+mes.slice(5, 7) - 1] + ': sem visitas previstas no período');
     }
     return out.join('\n').replace(/\n+$/, '');
   }
